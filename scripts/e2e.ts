@@ -572,7 +572,7 @@ try {
   // Every screen, at every width: accessibility rules, reflow, target size.
   const screens = [
     'home', 'audit', 'product/jacket', 'product/gift-box', 'product/wool-cap', 'product/missing', 'products',
-    'discounts', 'discounts/BOOT20', 'discounts/:new', 'calendar', 'history', 'checklist', 'import', 'settings', 'agent',
+    'discounts', 'discounts/BOOT20', 'discounts/:new', 'calendar', 'history', 'checklist', 'costs', 'import', 'settings', 'agent',
   ];
   // 640x400 is a 1280x800 window at 200% zoom.
   const sizes = [[1440, 900], [1024, 768], [901, 700], [768, 1024], [640, 400], [375, 812], [320, 640]] as const;
@@ -663,6 +663,26 @@ try {
     await demo.getByLabel('Percentage', { exact: true }).fill('5');
     await demo.getByLabel('Order discounts').uncheck();
     await impact.getByText('Every product stays above cost').waitFor();
+
+    // First run: the setup list, the tour, and missing costs in one go.
+    await demo.evaluate(() => (location.hash = 'home'));
+    const setup = demo.locator('.setup');
+    await setup.getByText('Set up in five steps').waitFor();
+    await setup.getByRole('button', { name: 'Start the tour' }).click();
+    const card = demo.getByRole('dialog', { name: 'The answer first' });
+    await card.waitFor();
+    for (let i = 0; i < 10 && (await demo.locator('.tour-card').count()); i++) {
+      const next = demo.locator('.tour-card .btn.primary');
+      await next.click();
+    }
+    await setup.getByText('1 of 5 done').waitFor();
+    await setup.getByRole('link', { name: /Add costs/ }).click();
+    await demo.getByRole('heading', { level: 1, name: '1 product needs a cost' }).waitFor();
+    await demo.getByRole('button', { name: 'Fill', exact: true }).click();
+    await demo.getByRole('button', { name: 'Save 1 cost' }).click();
+    await demo.getByRole('heading', { level: 1, name: 'Every product has a cost' }).waitFor();
+    await demo.evaluate(() => (location.hash = 'home'));
+    await setup.getByText('2 of 5 done').waitFor();
     await demo.close();
   });
 

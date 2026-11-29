@@ -13,6 +13,7 @@ import { call, explainError } from '../engine.ts';
 import { Disclosure, Icon, Issues, plural, Thumb } from '../ui.tsx';
 import { change, usageDays, useUsage } from '../usage.tsx';
 import { useWriter } from '../writer.ts';
+import { GettingStarted, Tour, useToured } from '../Onboarding.tsx';
 
 interface Result {
   discount: Discount;
@@ -79,7 +80,7 @@ function Dashboard({ cal }: { cal: Calendar | null }) {
 
   return (
     <>
-      <div className="answers">
+      <div className="answers" data-tour="answers">
         <Answer
           label="Losing money today"
           tone={next?.today ? 'leak' : 'clear'}
@@ -132,8 +133,8 @@ function Dashboard({ cal }: { cal: Calendar | null }) {
               tone={counts.unknown ? 'unknown' : undefined}
               value={counts.unknown}
               note={counts.unknown ? 'products need a cost or have discounts Plinth can’t model' : 'Every product checked'}
-              href="#products"
-              action="See products"
+              href={data.store.variants.some((v) => v.cost === null) ? '#costs' : '#products'}
+              action={data.store.variants.some((v) => v.cost === null) ? 'Add missing costs' : 'See products'}
             />
           </>
         )}
@@ -162,7 +163,7 @@ function Dashboard({ cal }: { cal: Calendar | null }) {
           action={leaks.length > 5 ? <a className="link" href="#audit">All {leaks.length}</a> : undefined}
         >
           {leaks.length ? (
-            <ul className="fix-list">
+            <ul className="fix-list" data-tour="fix-list">
               {leaks.slice(0, 5).map((v) => {
                 const image = data.store.variants.find((s) => s.id === v.id)?.image;
                 const max = loss(leaks[0]);
@@ -281,6 +282,8 @@ export function Home() {
   const [cal, setCal] = useState<Calendar | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [touring, setTouring] = useState(false);
+  const [toured, markToured] = useToured();
 
   useEffect(() => {
     let live = true;
@@ -346,7 +349,7 @@ export function Home() {
   return (
     <div className="home">
       <header className="home-head">
-        <div className="home-title">
+        <div className="home-title" data-tour="headline">
           <p className="eyebrow">
             {greeting()} · {data.app.settings.storeName}
             <span className="meta-dot" aria-hidden="true" />
@@ -383,7 +386,9 @@ export function Home() {
         </div>
       </header>
 
-      <form className="launch" onSubmit={submit}>
+      <GettingStarted toured={toured} onTour={() => setTouring(true)} />
+
+      <form className="launch" onSubmit={submit} data-tour="launch">
         <div className="launch-head">
           <h2 className="launch-title">Check a promotion before it goes live</h2>
           <p className="caption muted launch-note"><Icon icon={SquareLock02Icon} size={14} />Checked on this device. Costs never leave it.</p>
@@ -468,6 +473,7 @@ export function Home() {
       ) : null}
 
       <Dashboard cal={cal} />
+      <Tour open={touring} onClose={(finished) => { setTouring(false); if (finished) markToured(); }} />
     </div>
   );
 }

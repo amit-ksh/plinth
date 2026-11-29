@@ -9,6 +9,7 @@ import { Audit } from './views/Audit.tsx';
 import { Calendar } from './views/Calendar.tsx';
 import { Checklist } from './views/Checklist.tsx';
 import { Connect } from './views/Connect.tsx';
+import { Costs } from './views/Costs.tsx';
 import { Discounts } from './views/Discounts.tsx';
 import { History } from './views/History.tsx';
 import { Home } from './views/Home.tsx';
@@ -22,6 +23,7 @@ function View({ route }: { route: Route }) {
     case 'audit': return <Audit />;
     case 'product': return <Product id={route.id ?? ''} key={route.id} />;
     case 'products': return <Products />;
+    case 'costs': return <Costs />;
     case 'discounts': return <Discounts id={route.id} />;
     case 'calendar': return <Calendar tab={route.id} />;
     case 'history': return <History />;

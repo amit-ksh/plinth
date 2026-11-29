@@ -45,15 +45,16 @@ function Mark() {
   );
 }
 
-function NavLink({ href, icon, label, active, count }: {
+function NavLink({ href, icon, label, active, count, tour }: {
   href: string;
   icon: IconSvgElement;
   label: string;
   active: boolean;
   count?: number;
+  tour?: string;
 }) {
   return (
-    <a href={href} aria-current={active ? 'page' : undefined}>
+    <a href={href} aria-current={active ? 'page' : undefined} data-tour={tour}>
       <Icon icon={icon} size={20} />
       <span className="grow">{label}</span>
       {!!count && <span className="count">{count}</span>}
@@ -140,7 +141,7 @@ export function Shell({ route, toast, dismissToast, children }: {
     .filter((v) => v.state === 'leak' || v.state === 'unknown')
     .sort((a, b) => Number(a.state !== 'leak') - Number(b.state !== 'leak'))
     .slice(0, 4);
-  const onHome = !['audit', 'product', 'products', 'discounts', 'calendar', 'history', 'checklist', 'import', 'settings', 'agent'].includes(view);
+  const onHome = !['audit', 'product', 'products', 'discounts', 'calendar', 'history', 'checklist', 'import', 'settings', 'agent', 'costs'].includes(view);
   const onAudit = view === 'audit' || view === 'product';
 
   return (
@@ -187,14 +188,14 @@ export function Shell({ route, toast, dismissToast, children }: {
                 <nav className="nav" aria-label="Main">
                   <span className="nav-label">Overview</span>
                   <NavLink href="#home" icon={Home01Icon} label="Dashboard" active={onHome} />
-                  <NavLink href="#audit" icon={DropletIcon} label="At risk" active={onAudit} count={data.audit.counts.leak} />
+                  <NavLink href="#audit" icon={DropletIcon} label="Margin leaks" active={onAudit} count={data.audit.counts.leak} tour="nav-leaks" />
                   <NavLink href="#checklist" icon={CheckListIcon} label="Checklist" active={view === 'checklist'} count={toDo} />
                   <span className="nav-label">Promotions</span>
                   <NavLink href="#discounts" icon={DiscountTag01Icon} label="Discounts" active={view === 'discounts'} />
-                  <NavLink href="#calendar" icon={Calendar03Icon} label="Calendar" active={view === 'calendar'} />
+                  <NavLink href="#calendar" icon={Calendar03Icon} label="Calendar" active={view === 'calendar'} tour="nav-calendar" />
                   <NavLink href="#history" icon={WorkHistoryIcon} label="History" active={view === 'history'} />
                   <span className="nav-label">Store</span>
-                  <NavLink href="#products" icon={PackageIcon} label="Products" active={view === 'products'} />
+                  <NavLink href="#products" icon={PackageIcon} label="Products" active={view === 'products' || view === 'costs'} />
                   <NavLink href="#import" icon={Upload01Icon} label="Import" active={view === 'import'} />
                   <NavLink href="#settings" icon={Settings01Icon} label="Settings" active={view === 'settings'} />
                 </nav>

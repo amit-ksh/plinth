@@ -22,7 +22,7 @@ export function Products() {
   const names = new Map(data.store.collections.map((c) => [c.id, c.title]));
 
   return (
-    <Page title="Products" lead="Every product, with the ones that need you first." wide>
+    <Page title="Products" lead="Every product, with the ones that need you first." action={data.store.variants.some((v) => v.cost === null) ? <a className="btn" href="#costs">Add missing costs</a> : <a className="btn" href="#costs">Edit costs</a>} wide>
       <div className="section">
         <Filters
           label="Show products"

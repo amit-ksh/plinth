@@ -150,6 +150,19 @@ export function runAppSuite(name: string, open: () => Promise<Driver>): void {
     assert.equal(w.saveDiscount({ ...welcome, bps: 100 }, 'WELCOME15').audit.counts.leak, 0);
   });
 
+  test(`${name}: missing costs fill in one change that one undo takes back`, async () => {
+    const w = await workspace();
+    const before = w.snapshot();
+    const missing = before.store.variants.filter((v) => v.cost === null).map((v) => v.id);
+    assert.ok(missing.length > 0);
+    const after = w.setCosts(missing.map((id) => ({ id, cost: 1000 })));
+    assert.equal(after.store.variants.filter((v) => v.cost === null).length, 0);
+    assert.ok(after.canUndo);
+    assert.equal(w.undo().store.variants.filter((v) => v.cost === null).length, missing.length);
+    assert.throws(() => w.setCosts([{ id: 'no-such-product', cost: 100 }]), InputError);
+    assert.throws(() => w.setCosts([{ id: missing[0], cost: -5 }]));
+  });
+
   test(`${name}: checking a promotion never writes`, async () => {
     const w = await workspace();
     const before = w.backup();

@@ -501,6 +501,15 @@ export class Workspace {
     return this.commit({ ...this.store, variants }, this.app);
   }
 
+  /** Several costs in one change, so one undo takes them all back. */
+  setCosts(costs: { id: string; cost: number | null }[]): Snapshot {
+    const byId = new Map(costs.map((c) => [c.id, c.cost]));
+    const missing = [...byId.keys()].filter((id) => !this.store.variants.some((v) => v.id === id));
+    if (missing.length) throw new InputError([`There is no product with the ID “${missing[0]}”`]);
+    const variants = this.store.variants.map((v) => (byId.has(v.id) ? { ...v, cost: byId.get(v.id)! } : v));
+    return this.commit({ ...this.store, variants }, this.app);
+  }
+
   saveSettings(settings: Settings, plus: boolean): Snapshot {
     checkSettings(settings);
     const app = { ...this.app, settings: { ...settings, storeName: settings.storeName.trim() } };

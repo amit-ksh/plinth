@@ -57,7 +57,10 @@ export function Audit() {
       )}
       {counts.unknown > 0 && (
         <section className="section" aria-labelledby="unknown">
-          <h2 id="unknown">Can’t be sure</h2>
+          <div className="card-head">
+            <h2 id="unknown">Can’t be sure</h2>
+            {data.store.variants.some((v) => v.cost === null) && <a className="btn" href="#costs">Add missing costs</a>}
+          </div>
           <ul className="rows">{of('unknown').map((v) => <Row row={v} key={v.id} />)}</ul>
         </section>
       )}
