@@ -23,7 +23,7 @@ function View({ route }: { route: Route }) {
     case 'product': return <Product id={route.id ?? ''} key={route.id} />;
     case 'products': return <Products />;
     case 'discounts': return <Discounts id={route.id} />;
-    case 'calendar': return <Calendar />;
+    case 'calendar': return <Calendar tab={route.id} />;
     case 'history': return <History />;
     case 'checklist': return <Checklist />;
     case 'import': return <Import />;

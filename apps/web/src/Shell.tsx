@@ -187,7 +187,7 @@ export function Shell({ route, toast, dismissToast, children }: {
                 <nav className="nav" aria-label="Main">
                   <span className="nav-label">Overview</span>
                   <NavLink href="#home" icon={Home01Icon} label="Dashboard" active={onHome} />
-                  <NavLink href="#audit" icon={DropletIcon} label="Leaks" active={onAudit} count={data.audit.counts.leak} />
+                  <NavLink href="#audit" icon={DropletIcon} label="At risk" active={onAudit} count={data.audit.counts.leak} />
                   <NavLink href="#checklist" icon={CheckListIcon} label="Checklist" active={view === 'checklist'} count={toDo} />
                   <span className="nav-label">Promotions</span>
                   <NavLink href="#discounts" icon={DiscountTag01Icon} label="Discounts" active={view === 'discounts'} />

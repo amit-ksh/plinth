@@ -43,7 +43,7 @@ export function Audit() {
 
   return (
     <Page
-      title={counts.leak ? plural(counts.leak, { one: '{n} product sells below cost', other: '{n} products sell below cost' }) : 'No leaks found'}
+      title={counts.leak ? plural(counts.leak, { one: '{n} product sells below cost', other: '{n} products sell below cost' }) : 'Nothing sells below cost'}
       lead={plural(variants.length, {
         one: '{n} product checked against the discount stacks your settings allow.',
         other: '{n} products checked against the discount stacks your settings allow.',
@@ -72,7 +72,7 @@ export function Audit() {
           <a className="row" href="#products">
             <span className="dot-icon"><Icon icon={STATE.clear_in_model.icon} /></span>
             <span className="body">
-              <strong>{plural(clear, { one: '{n} product with no leak', other: '{n} products with no leak' })}</strong>
+              <strong>{plural(clear, { one: '{n} product stays above cost', other: '{n} products stay above cost' })}</strong>
               <span className="caption muted">See all products</span>
             </span>
             <span className="end"><Icon icon={ArrowRight01Icon} /></span>

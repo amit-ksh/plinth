@@ -9,7 +9,7 @@ const width = Number(process.argv[3] ?? 1440);
 mkdirSync(out, { recursive: true });
 const { server, url } = await serve(join(import.meta.dirname, '../apps/web/dist'));
 const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chrome' });
-const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+const page = await browser.newPage({ viewport: { width, height: Number(process.env.H ?? 900) }, reducedMotion: 'reduce' });
 const pages = (process.env.PAGES ?? 'home,audit,checklist,discounts,discounts/:new,discounts/BOOT20,calendar,history,products,import,settings,agent,product/boots').split(',');
 await page.goto(`${url}app/?demo`);
 await page.locator('main h1').first().waitFor();

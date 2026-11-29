@@ -57,7 +57,7 @@ function DesktopAgent() {
       <Disclosure summary="What can the agent do?">
         <ul className="facts">
           <li>List the products that sell below cost.</li>
-          <li>Explain a leak and suggest fixes.</li>
+          <li>Explain a loss and suggest fixes.</li>
           <li>Preview a fix.</li>
           <li>Check a promotion before you create it.</li>
         </ul>
@@ -105,7 +105,7 @@ function BrowserAgent() {
       <Disclosure summary="What can the agent do?">
         <ul className="facts">
           <li>List the products that sell below cost.</li>
-          <li>Explain a leak and suggest fixes.</li>
+          <li>Explain a loss and suggest fixes.</li>
           <li>Preview a fix.</li>
           <li>Check a promotion before you create it.</li>
         </ul>

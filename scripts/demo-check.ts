@@ -17,4 +17,5 @@ const cal = ws.calendar(42);
 console.log('calendar segments', cal.segments.map((s) => `${new Date(s.start).toDateString()} ${s.leaks.length}`).join(' | '));
 const c = ws.checkDiscount({ ...snap.store.discounts[0], starts: null, ends: null, id: 'TRY15', title: 'try', bps: 1500, collections: ['footwear'], combinesWith: ['order', 'shipping'] });
 console.log('reach', c.affected.length, c.affected.slice(0, 3).map((a) => `${a.title} ${a.state} ${a.outcome.stack.join('+')}`), c.stacksWith);
+for (const v of snap.audit.variants.filter((v) => v.state === 'leak')) console.log('fixes', v.id, ws.product(v.id).fixes.length);
 process.exit(0);

@@ -2,13 +2,15 @@ import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
 import Link01Icon from '@hugeicons/core-free-icons/Link01Icon';
 import Undo02Icon from '@hugeicons/core-free-icons/Undo02Icon';
 import ViewIcon from '@hugeicons/core-free-icons/ViewIcon';
+import StarIcon from '@hugeicons/core-free-icons/StarIcon';
+import Wrench01Icon from '@hugeicons/core-free-icons/Wrench01Icon';
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { describeChange, parseMoney, UNKNOWN_TEXT } from '../../../../packages/core/src/format.ts';
 import { changeId, type Fix } from '../../../../packages/core/src/fixes.ts';
 import type { Explained, ProductDetail } from '../../../../packages/core/src/workspace.ts';
 import { editable, useApp } from '../context.ts';
 import { call, explainError } from '../engine.ts';
-import { Disclosure, Icon, Issues, Page, plural, StateBadge } from '../ui.tsx';
+import { Disclosure, Icon, Issues, Page, plural, Sheet, StateBadge } from '../ui.tsx';
 
 const KIND = { price: '', product: 'product', order: 'order', shipping: 'you pay shipping' } as const;
 
@@ -52,6 +54,67 @@ function Receipt({ explained }: { explained: Explained }) {
   );
 }
 
+function sideEffects(fix: Fix): string {
+  if (!fix.breaks.length) return 'No profitable combination is affected.';
+  return `${plural(fix.breaks.length, {
+    one: 'Side effect: {n} profitable combination stops working',
+    other: 'Side effect: {n} profitable combinations stop working',
+  })}${fix.breaks.length === 1 ? ` (${fix.breaks[0].join(' + ')})` : ''}.`;
+}
+
+function FixSteps({ fix }: { fix: Fix }) {
+  return (
+    <ol className={fix.changes.length > 1 ? 'steps' : 'section'}>
+      {fix.changes.map((c, i) => {
+        const { title: what, setting } = describeChange(c);
+        return (
+          <li key={i}>
+            <h3>{what}</h3>
+            <p className="caption muted">{setting}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Every way to fix this product, recommended first: the fewest profitable combinations broken. */
+function FixOptions({ fixes, id, product, current, onPreview }: { fixes: Fix[]; id: string; product: string; current?: string; onPreview: (id: string) => void }) {
+  const { data, change } = useApp();
+  return (
+    <ul className="fix-options">
+      {fixes.map((f, i) => {
+        const listed = data.app.checklist.some((item) => !item.done && item.id === changeId(f.changes));
+        const others = f.closes.filter((closed) => closed !== id).length;
+        return (
+          <li key={f.id} className={`fix-option${i === 0 ? ' recommended' : ''}`}>
+            <div className="fix-option-head">
+              {i === 0 ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="caption muted">Option {i + 1}</span>}
+              {f.id === current && <span className="badge">Previewing</span>}
+            </div>
+            <FixSteps fix={f} />
+            <ul className="fix-facts caption">
+              <li className={f.breaks.length ? 'muted' : 'good-text'}>{sideEffects(f)}</li>
+              {others > 0 && <li className="good-text">{plural(others, { one: 'Also fixes {n} other product.', other: 'Also fixes {n} other products.' })}</li>}
+            </ul>
+            <div className="actions">
+              <button className="btn with-icon" onClick={() => onPreview(f.id)}><Icon icon={ViewIcon} />Preview</button>
+              {listed ? (
+                <a className="btn" href="#checklist">On your checklist</a>
+              ) : (
+                <button className={`btn with-icon${i === 0 ? ' primary' : ''}`} onClick={() => change(() => call('addToChecklist', f.changes, product), 'Fix added to your checklist')}>
+                  <Icon icon={Add01Icon} strong />
+                  Add to checklist
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function CostForm({ id, cost, open }: { id: string; cost: number | null; open: boolean }) {
   const { change } = useApp();
   const [value, setValue] = useState(cost === null ? '' : editable(cost));
@@ -91,6 +154,7 @@ export function Product({ id }: { id: string }) {
   const [issues, setIssues] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const refocus = useRef(false);
 
   useEffect(() => {
@@ -125,7 +189,7 @@ export function Product({ id }: { id: string }) {
 
   if (!row) {
     return (
-      <Page title="Product not found" lead="It may have been replaced by an import." back={{ href: '#audit', label: 'Leaks' }}>
+      <Page title="Product not found" lead="It may have been replaced by an import." back={{ href: '#audit', label: 'At risk' }}>
         <div className="actions"><a className="btn primary" href="#products">See all products</a></div>
       </Page>
     );
@@ -163,7 +227,7 @@ export function Product({ id }: { id: string }) {
   };
 
   return (
-    <Page title={title} lead={lead} back={{ href: '#audit', label: 'Leaks' }}>
+    <Page title={title} lead={lead} back={{ href: '#audit', label: 'At risk' }}>
       <Issues issues={issues} />
 
       {shown && (
@@ -193,27 +257,13 @@ export function Product({ id }: { id: string }) {
       )}
 
       {state === 'leak' && fix && (
-        <section className="card" aria-labelledby="fix-title">
-          <h2 id="fix-title">How to fix it</h2>
-          <ol className={fix.changes.length > 1 ? 'steps' : 'section'}>
-            {fix.changes.map((c, i) => {
-              const { title: what, setting } = describeChange(c);
-              return (
-                <li key={i}>
-                  <h3>{what}</h3>
-                  <p className="caption muted">{setting}</p>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="muted">
-            {fix.breaks.length
-              ? `${plural(fix.breaks.length, {
-                  one: 'Side effect: {n} profitable combination stops working',
-                  other: 'Side effect: {n} profitable combinations stop working',
-                })}${fix.breaks.length === 1 ? ` (${fix.breaks[0].join(' + ')})` : ''}.`
-              : 'No profitable combination is affected.'}
-          </p>
+        <section className="card fix-card" aria-labelledby="fix-title">
+          <div className="card-head">
+            <h2 id="fix-title">How to fix it</h2>
+            {fix.id === fixes[0]?.id ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="badge">Option {fixes.indexOf(fix) + 1}</span>}
+          </div>
+          <FixSteps fix={fix} />
+          <p className="muted">{sideEffects(fix)}</p>
           <div className="actions">
             <button id="preview-toggle" className={`btn with-icon${preview ? '' : ' primary'}`} onClick={togglePreview}>
               <Icon icon={preview ? Undo02Icon : ViewIcon} strong />
@@ -230,7 +280,32 @@ export function Product({ id }: { id: string }) {
                 Add to checklist
               </button>
             )}
+            {fixes.length > 1 && (
+              <button id="all-fixes" className="btn ghost with-icon" onClick={() => setSheet(true)}>
+                <Icon icon={Wrench01Icon} />
+                {plural(fixes.length, { one: 'See {n} way to fix', other: 'All {n} ways to fix' })}
+              </button>
+            )}
           </div>
+          <Sheet
+            open={sheet}
+            onClose={() => setSheet(false)}
+            title={`Ways to fix ${row.title}`}
+            description="Recommended first: it closes the loss and breaks the fewest profitable combinations."
+          >
+            <FixOptions
+              fixes={fixes}
+              id={id}
+              product={row.title}
+              current={preview ? fix.id : undefined}
+              onPreview={(fixId) => {
+                setSheet(false);
+                refocus.current = true;
+                setChosen(fixId);
+                setPreviewing(true);
+              }}
+            />
+          </Sheet>
         </section>
       )}
 
@@ -240,33 +315,6 @@ export function Product({ id }: { id: string }) {
       )}
 
       <div className="section">
-        {state === 'leak' && fixes.length > 1 && (
-          <Disclosure summary={plural(fixes.length - 1, { one: 'Show {n} other fix', other: 'Show {n} other fixes' })}>
-            <ul className="rows">
-              {fixes.filter((f) => f.id !== fix?.id).slice(0, 5).map((f) => (
-                <li key={f.id}>
-                  <button
-                    className="row"
-                    onClick={() => {
-                      refocus.current = true;
-                      setChosen(f.id);
-                      setPreviewing(true);
-                    }}
-                  >
-                    <span className="body">
-                      <strong>{f.changes.map((c) => describeChange(c).title).join(', then ')}</strong>
-                      <span className="caption muted">
-                        {f.breaks.length
-                          ? plural(f.breaks.length, { one: 'Also stops {n} profitable combination', other: 'Also stops {n} profitable combinations' })
-                          : 'No side effects'}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
-        )}
         {!!detail?.worst?.pairs.length && (
           <Disclosure summary="Why can these be used together?">
             <ul className="facts">

@@ -15,6 +15,7 @@ import { productHref, useApp } from '../context.ts';
 import { amountOf, DiscountForm, summarize, targetOf } from '../DiscountForm.tsx';
 import { call, explainError } from '../engine.ts';
 import { Disclosure, download, Filters, Icon, Issues, Page, plural } from '../ui.tsx';
+import { Impact } from '../Impact.tsx';
 import { useWriter } from '../writer.ts';
 
 // A colon can't be confused with a real code someone typed, because codes shown here come from the store.
@@ -193,6 +194,7 @@ function Editor({ id }: { id: string }) {
   const [check, setCheck] = useState<PromotionCheck | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState<Discount | null>(null);
 
   if (!adding && !existing) {
     return <Page title="Discount not found" lead="It may have been removed or replaced by an import." back={back} />;
@@ -226,7 +228,7 @@ function Editor({ id }: { id: string }) {
 
   if (adding && template === undefined) {
     return (
-      <Page title="Add a discount" lead="Start from a template with safe combination settings, or from scratch. Every save is checked for leaks first." back={back}>
+      <Page title="Add a discount" lead="Start from a template with safe combination settings, or from scratch. Every save is checked for losses first." back={back}>
         <Templates onPick={setTemplate} />
       </Page>
     );
@@ -238,6 +240,7 @@ function Editor({ id }: { id: string }) {
 
   return (
     <Page
+      wide
       title={adding ? (template ? template.name : 'Add a discount') : id}
       lead={adding ? (template?.why ?? where) : summarize(existing!, data.store, money)}
       back={back}
@@ -246,14 +249,18 @@ function Editor({ id }: { id: string }) {
       {check && draft ? (
         <Guard check={check} saveLabel={saveLabel} onBack={() => setCheck(null)} onSave={() => commit(draft)} />
       ) : (
-        <div className="card">
-          {adding && template && <p className="muted">{where}</p>}
-          <DiscountForm
-            key={`${id}:${template?.id ?? ''}:${draft ? 'draft' : ''}`}
-            initial={initial}
-            submitLabel={adding ? (writer.linked ? 'Create in Shopify' : 'Add discount') : writer.linked ? 'Save to Shopify' : 'Save changes'}
-            onSubmit={submit}
-          />
+        <div className="editor-grid">
+          <div className="card">
+            {adding && template && <p className="muted">{where}</p>}
+            <DiscountForm
+              key={`${id}:${template?.id ?? ''}:${draft ? 'draft' : ''}`}
+              initial={initial}
+              submitLabel={adding ? (writer.linked ? 'Create in Shopify' : 'Add discount') : writer.linked ? 'Save to Shopify' : 'Save changes'}
+              onSubmit={submit}
+              onDraft={setLive}
+            />
+          </div>
+          <Impact draft={live} originalId={adding ? undefined : id} />
         </div>
       )}
       {existing && !check && existing.method === 'code' && existing.supported && <UniqueCodes discount={existing} />}
@@ -377,7 +384,7 @@ export function Discounts({ id }: { id?: string }) {
     <Page
       title="Discounts"
       wide
-      lead={writer.linked ? `Every change is checked for leaks, then saved to ${writer.shop}.` : 'What each one takes off, what it combines with, and whether it’s in a losing stack.'}
+      lead={writer.linked ? `Every change is checked for losses, then saved to ${writer.shop}.` : 'What each one takes off, what it combines with, and whether it’s in a losing stack.'}
       action={
         <a className="btn primary with-icon" href={`#discounts/${NEW}`}>
           <Icon icon={Add01Icon} strong />
@@ -396,7 +403,7 @@ export function Discounts({ id }: { id?: string }) {
             { key: 'active', label: 'Active', count: statusCount('active') },
             { key: 'scheduled', label: 'Scheduled', count: statusCount('scheduled') },
             { key: 'ended', label: 'Ended', count: statusCount('ended') },
-            { key: 'leaking', label: 'In a leak', count: leaksBy.size },
+            { key: 'leaking', label: 'Causes losses', count: leaksBy.size },
           ]}
         />
         </KillSwitch>
@@ -412,7 +419,7 @@ export function Discounts({ id }: { id?: string }) {
                 <th scope="col">Takes off</th>
                 <th scope="col" className="hide-narrow">Applies to</th>
                 <th scope="col" className="hide-narrow">Combines with</th>
-                <th scope="col" className="hide-narrow">Leaks</th>
+                <th scope="col" className="hide-narrow">Losing products</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
@@ -437,7 +444,7 @@ export function Discounts({ id }: { id?: string }) {
                       {d.combinesWith.length ? d.combinesWith.map((c) => CLASS_NAME[c]).join(', ') : <span className="muted">Nothing</span>}
                     </td>
                     <td className={`hide-narrow num${leaks ? ' danger-text' : ''}`}>
-                      {leaks ? plural(leaks, { one: 'In {n} leak', other: 'In {n} leaks' }) : <span className="muted">None</span>}
+                      {leaks ? plural(leaks, { one: '{n} product', other: '{n} products' }) : <span className="muted">None</span>}
                     </td>
                     <td><span className={`status ${tone}`}>{label}</span></td>
                   </tr>

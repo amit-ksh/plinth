@@ -59,7 +59,7 @@ function ConnectShopify() {
       }}
     >
       <h2>Connect Shopify</h2>
-      <p className="muted">Plinth reads your products, costs and discounts, and audits them in this browser. Discount changes you make here are checked for leaks, then saved to Shopify. Nothing is kept on a server.</p>
+      <p className="muted">Plinth reads your products, costs and discounts, and audits them in this browser. Discount changes you make here are checked for losses, then saved to Shopify. Nothing is kept on a server.</p>
       <div className="field">
         <label htmlFor="shopify-shop">Store address</label>
         <input

@@ -1,12 +1,53 @@
 import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
 import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
 import ArrowLeft01Icon from '@hugeicons/core-free-icons/ArrowLeft01Icon';
+import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon';
 import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
 import DropletIcon from '@hugeicons/core-free-icons/DropletIcon';
 import HelpCircleIcon from '@hugeicons/core-free-icons/HelpCircleIcon';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { State } from '../../../packages/core/src/types.ts';
+
+/** A panel that slides in from the side, over a dimmed page. Built on a modal dialog, so focus stays inside. */
+export function Sheet({ open, onClose, title, description, children }: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby={`${id}-title`}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <div className="sheet-head">
+        <div>
+          <h2 id={`${id}-title`}>{title}</h2>
+          {description && <p className="caption muted">{description}</p>}
+        </div>
+        <button className="btn ghost round" aria-label="Close" onClick={onClose}>
+          <Icon icon={Cancel01Icon} size={20} />
+        </button>
+      </div>
+      <div className="sheet-body">{open && children}</div>
+    </dialog>
+  );
+}
 
 /** Every icon goes through here: one library, stroke matched to the weight of the text beside it. */
 export function Icon({ icon, size = 18, strong = false }: { icon: IconSvgElement; size?: number; strong?: boolean }) {
@@ -16,10 +57,10 @@ export function Icon({ icon, size = 18, strong = false }: { icon: IconSvgElement
 }
 
 export const STATE = {
-  leak: { label: 'Leak', icon: DropletIcon },
+  leak: { label: 'Below cost', icon: DropletIcon },
   unknown: { label: 'Can’t be sure', icon: HelpCircleIcon },
   thin: { label: 'Thin margin', icon: Alert02Icon },
-  clear_in_model: { label: 'No leak found', icon: CheckmarkCircle02Icon },
+  clear_in_model: { label: 'Above cost', icon: CheckmarkCircle02Icon },
 } as const satisfies Record<State, { label: string; icon: IconSvgElement }>;
 
 export function StateBadge({ state }: { state: State }) {
