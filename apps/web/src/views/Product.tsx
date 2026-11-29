@@ -1,4 +1,9 @@
 import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
+import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
+import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon';
+import DiscountTag01Icon from '@hugeicons/core-free-icons/DiscountTag01Icon';
+import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
 import Link01Icon from '@hugeicons/core-free-icons/Link01Icon';
 import Undo02Icon from '@hugeicons/core-free-icons/Undo02Icon';
 import ViewIcon from '@hugeicons/core-free-icons/ViewIcon';
@@ -10,7 +15,7 @@ import { changeId, type Fix } from '../../../../packages/core/src/fixes.ts';
 import type { Explained, ProductDetail } from '../../../../packages/core/src/workspace.ts';
 import { editable, useApp } from '../context.ts';
 import { call, explainError } from '../engine.ts';
-import { Disclosure, Icon, Issues, Page, plural, Sheet, StateBadge } from '../ui.tsx';
+import { Disclosure, Icon, Issues, MoreMenu, Page, plural, Sheet, StateBadge } from '../ui.tsx';
 
 const KIND = { price: '', product: 'product', order: 'order', shipping: 'you pay shipping' } as const;
 
@@ -78,36 +83,69 @@ function FixSteps({ fix }: { fix: Fix }) {
   );
 }
 
-/** Every way to fix this product, recommended first: the fewest profitable combinations broken. */
-function FixOptions({ fixes, id, product, current, onPreview }: { fixes: Fix[]; id: string; product: string; current?: string; onPreview: (id: string) => void }) {
+type FixOrder = 'recommended' | 'reach' | 'fewest';
+const FIX_ORDER: Record<FixOrder, string> = {
+  recommended: 'Recommended first',
+  reach: 'Fixes the most products first',
+  fewest: 'Fewest changes first',
+};
+
+/** Every way to fix this product as a list of actions; each one opens to show what it changes and its side effects. */
+function FixOptions({ fixes, id, product, current, order, onPreview }: { fixes: Fix[]; id: string; product: string; current?: string; order: FixOrder; onPreview: (id: string) => void }) {
   const { data, change } = useApp();
+  const others = (f: Fix) => f.closes.filter((closed) => closed !== id).length;
+  const rank = (f: Fix) => fixes.indexOf(f);
+  const sorted = fixes.slice().sort((a, b) =>
+    (order === 'reach' ? others(b) - others(a) : order === 'fewest' ? a.changes.length - b.changes.length : 0) || rank(a) - rank(b));
   return (
     <ul className="fix-options">
-      {fixes.map((f, i) => {
+      {sorted.map((f) => {
+        const i = rank(f);
         const listed = data.app.checklist.some((item) => !item.done && item.id === changeId(f.changes));
-        const others = f.closes.filter((closed) => closed !== id).length;
+        const more = others(f);
         return (
-          <li key={f.id} className={`fix-option${i === 0 ? ' recommended' : ''}`}>
-            <div className="fix-option-head">
-              {i === 0 ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="caption muted">Option {i + 1}</span>}
-              {f.id === current && <span className="badge">Previewing</span>}
-            </div>
-            <FixSteps fix={f} />
-            <ul className="fix-facts caption">
-              <li className={f.breaks.length ? 'muted' : 'good-text'}>{sideEffects(f)}</li>
-              {others > 0 && <li className="good-text">{plural(others, { one: 'Also fixes {n} other product.', other: 'Also fixes {n} other products.' })}</li>}
-            </ul>
-            <div className="actions">
-              <button className="btn with-icon" onClick={() => onPreview(f.id)}><Icon icon={ViewIcon} />Preview</button>
-              {listed ? (
-                <a className="btn" href="#checklist">On your checklist</a>
-              ) : (
-                <button className={`btn with-icon${i === 0 ? ' primary' : ''}`} onClick={() => change(() => call('addToChecklist', f.changes, product), 'Fix added to your checklist')}>
-                  <Icon icon={Add01Icon} strong />
-                  Add to checklist
-                </button>
-              )}
-            </div>
+          <li key={f.id}>
+            <details className={`fix-option${i === 0 ? ' recommended' : ''}`}>
+              <summary>
+                <span className="fix-option-mark" aria-hidden="true">{i === 0 ? <Icon icon={StarIcon} size={15} strong /> : i + 1}</span>
+                <span className="fix-option-main">
+                  <strong>
+                    {describeChange(f.changes[0]).title}
+                    {f.changes.length > 1 ? plural(f.changes.length - 1, { one: ' and {n} more change', other: ' and {n} more changes' }) : ''}
+                  </strong>
+                  <span className="fix-option-tags">
+                    {i === 0 && <span className="badge accent">Recommended</span>}
+                    {f.id === current && <span className="badge">Previewing</span>}
+                    {listed && <span className="badge">On your checklist</span>}
+                    <span className={`caption ${f.breaks.length ? 'muted' : 'good-text'}`}>
+                      {f.breaks.length ? plural(f.breaks.length, { one: 'Breaks {n} profitable combination', other: 'Breaks {n} profitable combinations' }) : 'No side effects'}
+                    </span>
+                    {more > 0 && <span className="caption good-text">{plural(more, { one: 'Also fixes {n} product', other: 'Also fixes {n} products' })}</span>}
+                  </span>
+                </span>
+                <Icon icon={ArrowDown01Icon} strong />
+              </summary>
+              <div className="fix-option-body">
+                <p className="caption muted">What it changes, and where:</p>
+                <FixSteps fix={f} />
+                <ul className="fix-facts caption">
+                  <li className={f.breaks.length ? 'muted' : 'good-text'}>{sideEffects(f)}</li>
+                  {f.breaks.length > 1 && <li className="muted">{f.breaks.slice(0, 4).map((b) => b.join(' + ')).join(', ')}{f.breaks.length > 4 ? ', …' : ''}</li>}
+                  {more > 0 && <li className="good-text">{plural(more, { one: 'Also fixes {n} other product.', other: 'Also fixes {n} other products.' })}</li>}
+                </ul>
+                <div className="actions">
+                  <button className="btn with-icon" onClick={() => onPreview(f.id)}><Icon icon={ViewIcon} />Preview</button>
+                  {listed ? (
+                    <a className="btn" href="#checklist">View checklist</a>
+                  ) : (
+                    <button className={`btn with-icon${i === 0 ? ' primary' : ''}`} onClick={() => change(() => call('addToChecklist', f.changes, product), 'Fix added to your checklist')}>
+                      <Icon icon={Add01Icon} strong />
+                      Add to checklist
+                    </button>
+                  )}
+                </div>
+              </div>
+            </details>
           </li>
         );
       })}
@@ -149,7 +187,8 @@ function CostForm({ id, cost, open }: { id: string; cost: number | null; open: b
 }
 
 export function Product({ id }: { id: string }) {
-  const { data, change, money } = useApp();
+  const { data, change, money, notify } = useApp();
+  const [order, setOrder] = useState<FixOrder>('recommended');
   const [detail, setDetail] = useState<ProductDetail | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -260,7 +299,31 @@ export function Product({ id }: { id: string }) {
         <section className="card fix-card" aria-labelledby="fix-title">
           <div className="card-head">
             <h2 id="fix-title">How to fix it</h2>
-            {fix.id === fixes[0]?.id ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="badge">Option {fixes.indexOf(fix) + 1}</span>}
+            <span className="card-head-end">
+              {fix.id === fixes[0]?.id ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="badge">Option {fixes.indexOf(fix) + 1}</span>}
+              <MoreMenu label="More fix options">
+                <button
+                  onClick={async () => {
+                    const steps = fix.changes.map((c, i) => {
+                      const d = describeChange(c);
+                      return `${i + 1}. ${d.title} (${d.setting})`;
+                    });
+                    try {
+                      await navigator.clipboard.writeText([`Fix for ${row.title}:`, ...steps].join('\n'));
+                      notify('Steps copied');
+                    } catch {
+                      notify('Couldn’t copy the steps');
+                    }
+                  }}
+                >
+                  <Icon icon={Copy01Icon} />Copy the steps
+                </button>
+                {(worst?.stack ?? []).map((code) => (
+                  <a key={code} href={`#discounts/${encodeURIComponent(code)}`}><Icon icon={DiscountTag01Icon} />Open {code}</a>
+                ))}
+                {row.cost !== null && <a href="#costs"><Icon icon={Wrench01Icon} />Correct the cost</a>}
+              </MoreMenu>
+            </span>
           </div>
           <FixSteps fix={fix} />
           <p className="muted">{sideEffects(fix)}</p>
@@ -280,22 +343,38 @@ export function Product({ id }: { id: string }) {
                 Add to checklist
               </button>
             )}
-            {fixes.length > 1 && (
-              <button id="all-fixes" className="btn ghost with-icon" onClick={() => setSheet(true)}>
-                <Icon icon={Wrench01Icon} />
-                {plural(fixes.length, { one: 'See {n} way to fix', other: 'All {n} ways to fix' })}
-              </button>
-            )}
           </div>
+          {fixes.length > 1 && (
+            <button id="all-fixes" className="fix-more" onClick={() => setSheet(true)}>
+              <Icon icon={Wrench01Icon} size={20} />
+              <span className="fix-more-main">
+                <strong>{plural(fixes.length - 1, { one: 'See {n} other way to fix it', other: 'See {n} other ways to fix it' })}</strong>
+                <span className="caption muted">Compare what each one changes and its side effects</span>
+              </span>
+              <Icon icon={ArrowRight01Icon} />
+            </button>
+          )}
           <Sheet
             open={sheet}
             onClose={() => setSheet(false)}
             title={`Ways to fix ${row.title}`}
-            description="Recommended first: it closes the loss and breaks the fewest profitable combinations."
+            description={`${plural(fixes.length, { one: '{n} action', other: '{n} actions' })}, ${FIX_ORDER[order].toLowerCase()}. Open one to see what it changes.`}
+            actions={
+              <MoreMenu label="Sort and more">
+                {(Object.keys(FIX_ORDER) as FixOrder[]).map((key) => (
+                  <button key={key} role="menuitemradio" aria-checked={order === key} onClick={() => setOrder(key)}>
+                    <span className="menu-check">{order === key && <Icon icon={Tick02Icon} />}</span>
+                    {FIX_ORDER[key]}
+                  </button>
+                ))}
+                <a href="#discounts" onClick={() => setSheet(false)}><Icon icon={DiscountTag01Icon} />Review all discounts</a>
+              </MoreMenu>
+            }
           >
             <FixOptions
               fixes={fixes}
               id={id}
+              order={order}
               product={row.title}
               current={preview ? fix.id : undefined}
               onPreview={(fixId) => {

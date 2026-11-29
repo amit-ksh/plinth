@@ -1,6 +1,8 @@
-// Read-only MCP server over a directory store or an audit file. stdout belongs to the protocol, so nothing logs there.
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+// MCP server over a directory store or an audit file. stdout belongs to the protocol, so nothing logs there.
+// Reads never change anything. With an audit file, apply_fix writes the agent's changes to a second file beside it,
+// plinth-agent-changes.json, which the merchant loads in Plinth; the audit file itself is never touched.
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -9,7 +11,7 @@ import { openNative } from '../../packages/core/src/native.ts';
 import * as Q from '../../packages/core/src/queries.ts';
 import { loadStore } from '../../packages/core/src/store.ts';
 import { PRODUCT_NAME } from '../../packages/core/src/product.ts';
-import type { Discount, VariantAudit } from '../../packages/core/src/types.ts';
+import type { Discount, Driver, VariantAudit } from '../../packages/core/src/types.ts';
 import { InputError } from '../../packages/core/src/validate.ts';
 import { readBackup, Workspace, type Persistence } from '../../packages/core/src/workspace.ts';
 
@@ -21,21 +23,31 @@ if (!existsSync(path)) {
 
 // A .json path is an audit file, such as the one the desktop app keeps in its agent folder.
 const fromFile = path.toLowerCase().endsWith('.json');
+const changesFile = join(dirname(path), 'plinth-agent-changes.json');
+
+/** The agent's own changes, while they are newer than the audit file Plinth last wrote. */
+function source(): string {
+  if (existsSync(changesFile) && statSync(changesFile).mtimeMs >= statSync(path).mtimeMs) return changesFile;
+  return path;
+}
 
 /** A fresh read-only open on every call, because a long-lived reader keeps seeing old data. */
-function open(): Workspace {
-  let db;
+function open(writable = false): Workspace {
+  let db: Driver;
   if (fromFile) {
-    const { store, app } = readBackup(readFileSync(path, 'utf8'));
+    const { store, app } = readBackup(readFileSync(source(), 'utf8'));
     db = openNative(':memory:');
     loadStore(db, store);
     db.query(Q.WRITE_APP, { json: JSON.stringify(app) });
   } else db = openNative(path, { readOnly: true });
   const persistence: Persistence = {
-    saved: 'read-only',
+    saved: writable ? 'memory' : 'read-only',
     active: () => db,
-    replace: () => {
-      throw new InputError(['This connection is read-only']);
+    replace: (build) => {
+      if (!writable) throw new InputError(['This connection is read-only']);
+      const next = openNative(':memory:');
+      build(next);
+      db = next;
     },
     scratch: () => openNative(':memory:'),
   };
@@ -44,9 +56,9 @@ function open(): Workspace {
 
 type Content = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
-function respond(work: (workspace: Workspace, money: (minor: number) => string) => unknown): Content {
+function respond(work: (workspace: Workspace, money: (minor: number) => string) => unknown, writable = false): Content {
   try {
-    const workspace = open();
+    const workspace = open(writable);
     const { currency } = workspace.snapshot().app.settings;
     const value = work(workspace, (minor) => formatMoney(minor, currency));
     return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
@@ -199,5 +211,49 @@ server.registerTool(
       };
     }),
 );
+
+if (fromFile) {
+  server.registerTool(
+    'apply_fix',
+    {
+      description:
+        'Applies one fix from explain_leak, after the merchant has said yes to it. Call simulate_settings first and show the merchant what changes. '
+        + 'For a store linked to Shopify the fix goes on Plinth’s checklist, so Plinth makes the change in Shopify; otherwise the discount settings change. '
+        + 'Writes plinth-agent-changes.json next to the audit file; the merchant loads it in Plinth under Connect an AI agent.',
+      inputSchema: {
+        product,
+        fixId: z.string().min(1).max(4000).describe('A fixId from explain_leak'),
+        confirmed: z.literal(true).describe('True only when the merchant agreed to this exact fix in this conversation'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (input) =>
+      respond((workspace) => {
+        const { preview, row } = workspace.product(input.product, input.fixId);
+        const fix = preview!.fix;
+        const linked = !!workspace.snapshot().app.shopify;
+        let after = workspace.addToChecklist(fix.changes, input.product);
+        if (!linked) {
+          const item = after.app.checklist.find((i) => !i.done && i.products.includes(input.product) && JSON.stringify(i.changes) === JSON.stringify(fix.changes))!;
+          after = workspace.completeChecklistItem(item.id);
+        }
+        const temp = `${changesFile}.tmp`;
+        writeFileSync(temp, workspace.backup());
+        renameSync(temp, changesFile);
+        const now = after.audit.variants.find((v) => v.id === row.id)!;
+        return {
+          applied: !linked,
+          addedToChecklist: linked,
+          changes: fix.changes.map(describeChange),
+          stateAfter: now.state,
+          stillLosing: after.audit.counts.leak,
+          savedTo: changesFile,
+          next: 'Tell the merchant to open Plinth, go to Connect an AI agent, and choose Load agent changes with this file.'
+            + (linked ? ' The fix is then on the Checklist, ready to apply to Shopify.' : ''),
+          note: CAVEAT,
+        };
+      }, true),
+  );
+}
 
 await server.connect(new StdioServerTransport());

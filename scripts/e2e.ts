@@ -183,7 +183,14 @@ try {
     await page.locator('#all-fixes').click();
     const sheet = page.locator('dialog.sheet[open]');
     await sheet.locator('.fix-option.recommended').waitFor();
-    await sheet.locator('.fix-option').nth(1).getByRole('button', { name: 'Preview' }).click();
+    // The sheet opens as a list of actions; the details stay closed until one is opened.
+    assert.equal(await sheet.getByRole('button', { name: 'Preview' }).filter({ visible: true }).count(), 0, 'actions start closed');
+    await sheet.getByRole('button', { name: 'Sort and more' }).click();
+    await page.getByRole('menuitemradio', { name: 'Fewest changes first' }).click();
+    await sheet.getByText(/fewest changes first/).waitFor();
+    const second = sheet.locator('.fix-option').nth(1);
+    await second.locator('summary').click();
+    await second.getByRole('button', { name: 'Preview' }).click();
     assert.equal(await page.locator('dialog.sheet[open]').count(), 0, 'the sheet closes to show the preview');
     await heading('After the fix, at worst');
     await button('End preview');

@@ -105,3 +105,48 @@ test('the desktop agent file is read directly, and each call sees the latest sav
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test('with an audit file, apply_fix writes the agent changes beside it and later reads see them', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'plinth-mcp-'));
+  try {
+    const file = join(temp, 'plinth-audit.json');
+    const original = JSON.stringify({ format: 'discount-audit', version: 1, store: SAMPLE_STORE, app: defaultState(false) });
+    writeFileSync(file, original);
+    await connected(file, async (client) => {
+      const { tools } = await client.listTools();
+      assert.ok(tools.some((t) => t.name === 'apply_fix' && t.annotations?.readOnlyHint === false));
+      const explained = await call(client, 'explain_leak', { product: 'jacket' });
+      const fixId = explained.value.fixes[0].fixId;
+      assert.ok((await call(client, 'apply_fix', { product: 'jacket', fixId, confirmed: false })).error, 'needs the merchant’s yes');
+      const applied = await call(client, 'apply_fix', { product: 'jacket', fixId, confirmed: true });
+      assert.equal(applied.value.applied, true);
+      assert.equal(applied.value.stateAfter, 'clear_in_model');
+      assert.equal((await call(client, 'audit_store')).value.counts.leak, 1);
+    });
+    assert.equal(readFileSync(file, 'utf8'), original, 'the audit file Plinth writes is left alone');
+    const changes = JSON.parse(readFileSync(join(temp, 'plinth-agent-changes.json'), 'utf8'));
+    assert.equal(changes.app.history.length, 1);
+  } finally {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test('a linked Shopify store gets the fix on its checklist instead', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'plinth-mcp-'));
+  try {
+    const file = join(temp, 'plinth-audit.json');
+    const app = { ...defaultState(false), shopify: { shop: 'plinth-test.myshopify.com', variants: {}, collections: {}, discounts: {} } };
+    writeFileSync(file, JSON.stringify({ format: 'discount-audit', version: 1, store: SAMPLE_STORE, app }));
+    await connected(file, async (client) => {
+      const fixId = (await call(client, 'explain_leak', { product: 'jacket' })).value.fixes[0].fixId;
+      const applied = await call(client, 'apply_fix', { product: 'jacket', fixId, confirmed: true });
+      assert.equal(applied.error, false, applied.text);
+      assert.equal(applied.value.addedToChecklist, true);
+    });
+    const changes = JSON.parse(readFileSync(join(temp, 'plinth-agent-changes.json'), 'utf8'));
+    assert.equal(changes.app.checklist.length, 1);
+    assert.equal(changes.app.history.length, 0);
+  } finally {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

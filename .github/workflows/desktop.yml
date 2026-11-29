@@ -27,6 +27,9 @@ jobs:
           - os: ubuntu-22.04
             bundle: appimage,deb
     runs-on: ${{ matrix.os }}
+    env:
+      # Job level, so a step's `if` can see whether signing is set up.
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,8 +52,22 @@ jobs:
 
       - run: npm ci
 
+      # Unsigned until the signing secrets exist; then macOS builds are signed and notarized so Gatekeeper opens them.
+      # Secrets: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID.
       - name: Build the installer
+        if: runner.os != 'macOS' || env.APPLE_CERTIFICATE == ''
         working-directory: apps/desktop
+        run: npx tauri build --bundles ${{ matrix.bundle }}
+
+      - name: Build, sign and notarize the macOS installer
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
+        working-directory: apps/desktop
+        env:
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npx tauri build --bundles ${{ matrix.bundle }}
 
       - uses: actions/upload-artifact@v4

@@ -15,13 +15,17 @@ npm ci
 npm start              # builds, then serves http://localhost:4173 (landing) and /app/ (the app)
 ```
 
-The app opens on a synthetic sample store, with no account, key or upload. Add `?demo` to the URL for a copy that never saves.
+The app opens on a synthetic demo store (50 products with pictures, 18 discounts and 180 days of simulated orders), with no account, key or upload. Add `?demo` to the URL for a copy that never saves.
 
-1. On the **Dashboard**, the loss chart shows **Winter jacket** losing $5.00. Select it to see the receipt, the reason each pair combines, and the Relate query.
-2. Select **Preview fix**, then **Add to checklist**.
-3. Under **Discounts**, select **Add discount**, pick **Clearance**, set it to Winter and save: the leak guard stops it and names the jacket.
-4. Give a discount a start and last day, then open **Calendar** to see its leak on those days only.
-5. On the **Dashboard**, type `70% off winter` to check a promotion before it exists.
+### Five-minute tour for testers
+
+1. **Dashboard:** the headline says how many products can sell below cost today and after the scheduled Black Friday sale. Select **Start the tour** in the setup card for a guided walk-through.
+2. **Fix the biggest loss:** the receipt shows how three discounts stack below cost. **Preview fix** shows the result; **See other ways to fix it** opens every option, recommended first, each with its side effects.
+3. **Check a promotion:** on the Dashboard, type `30% off outerwear` and select **Check promotion**.
+4. **Add discount → Start from scratch:** set 25% on Outerwear and tick order discounts. The panel on the right updates as you type with the discounts it stacks with and each product's lowest price.
+5. **Calendar → Usage:** discount use over 7, 30 or 90 days, filtered by discount or collection, and where money was lost.
+6. **Products → Add missing costs:** fill and save costs for products Plinth couldn't check.
+7. **Connect an AI agent:** one command connects Claude Code or Codex (see [Use it from an AI agent](#use-it-from-an-ai-agent)).
 
 ## Manage discounts
 
@@ -50,7 +54,7 @@ When the audit is linked to a Shopify store, saves, ends, deletes and rollbacks 
 It adds one thing a browser can't: an **agent folder**. Under **Connect an AI agent**, choose a folder, and Plinth writes `plinth-audit.json` there after every change. Point the MCP server at that file and your agent always reads the latest audit:
 
 ```bash
-claude mcp add plinth -- node --experimental-strip-types apps/mcp/server.ts "C:/Users/you/Documents/plinth-audit.json"
+npm run agent -- claude "C:/Users/you/Documents/plinth-audit.json"
 ```
 
 The web view can write only that one file, in the folder chosen in a native dialog; it has no other file system access. Shopify sign-in stays on the web app; bring a store to the desktop with **Back up** and **Restore**.
@@ -109,21 +113,28 @@ Money is calculated with exact integers outside Cypher. All Cypher is in [querie
 
 ## Use it from an AI agent
 
-A read-only MCP server exposes five tools: `audit_store`, `check_variant`, `explain_leak`, `simulate_settings` and `check_promotion`.
+An MCP server gives Claude Code or Codex six tools: `audit_store`, `check_variant`, `explain_leak`, `simulate_settings`, `check_promotion` and `apply_fix`.
+
+1. In the app, open **Connect an AI agent** and select **Download audit**. It saves `plinth-audit.json` to Downloads.
+2. Paste one command in a terminal. You need Node 22.16 or later, Git, and Claude Code or Codex.
 
 ```bash
-claude mcp add discount-audit -- node --experimental-strip-types apps/mcp/server.ts demo/store
+# macOS or Linux (use codex instead of claude for Codex)
+git clone https://github.com/amit-ksh/plinth.git ~/plinth && cd ~/plinth && npm install && npm run agent -- claude
 ```
 
-Then ask: *What sells below cost, and how do I fix it?*
-
-For your own audit, choose **Back up** in the app, then:
-
-```bash
-npm run store:import -- audit-backup.json data/store
+```powershell
+# Windows PowerShell
+git clone https://github.com/amit-ksh/plinth.git $HOME\plinth; cd $HOME\plinth; npm install; npm run agent -- claude
 ```
 
-Point the server at `data/store`.
+[`scripts/agent.ts`](scripts/agent.ts) finds the newest download and registers the server: with `claude mcp add --scope user` for Claude Code, or in `~/.codex/config.toml` for Codex. Pass a path to use another audit file, such as the desktop app's agent file, and run `npm run agent -- refresh` after downloading a newer audit.
+
+3. Start `claude` or `codex` in any folder and ask: *What sells below cost, and what should I fix first?*
+
+Reading never changes anything. `apply_fix` runs only after you agree to a fix: it writes `plinth-agent-changes.json` next to the audit file and leaves the audit file itself alone. Load that file under **Connect an AI agent → Load agent changes**. For a store linked to Shopify, the fix goes on the Checklist, so Plinth makes the change in Shopify. The agent never calls Shopify.
+
+To try it without the app, point the server at the committed demo store: `claude mcp add plinth -- node --experimental-strip-types apps/mcp/server.ts demo/store`.
 
 ## Where the data lives
 
