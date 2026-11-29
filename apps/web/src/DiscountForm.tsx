@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { parseMoney, parsePercent } from '../../../packages/core/src/format.ts';
 import type { Discount, DiscountClass, StoreInput } from '../../../packages/core/src/types.ts';
 import { editable, endField, fromEndField, fromStartField, startField, useApp } from './context.ts';
@@ -42,10 +42,12 @@ const splitTags = (text: string) => [...new Set(text.split(',').map((t) => t.tri
 
 type Kind = 'percent' | 'amount' | 'shipping' | 'unsupported';
 
-export function DiscountForm({ initial, submitLabel, onSubmit }: {
+export function DiscountForm({ initial, submitLabel, onSubmit, onDraft }: {
   initial: Discount;
   submitLabel: string;
   onSubmit: (discount: Discount) => void;
+  /** Called as the form changes, with the discount it describes, or null while a field can't be read. */
+  onDraft?: (discount: Discount | null) => void;
 }) {
   const { data } = useApp();
   const uid = useId();
@@ -75,8 +77,8 @@ export function DiscountForm({ initial, submitLabel, onSubmit }: {
     errors[name] ? id(`${name}-error`) : hint ? id(hint) : undefined;
   const cls: DiscountClass = kind === 'shipping' ? 'shipping' : kind === 'unsupported' ? initial.class : level;
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  /** The discount the fields describe, and what is wrong with them. */
+  const build = (): { discount: Discount | null; found: typeof errors } => {
     const found: typeof errors = {};
     const amount = kind === 'percent' ? parsePercent(value) : kind === 'amount' ? parseMoney(value) : 0;
     const least = minimum.trim() ? parseMoney(minimum) : 0;
@@ -88,13 +90,8 @@ export function DiscountForm({ initial, submitLabel, onSubmit }: {
     if (startAt === undefined) found.starts = 'Choose a date, or leave it empty to start now';
     if (endAt === undefined) found.ends = 'Choose a date, or leave it empty to run with no end';
     else if (endAt !== null && startAt && endAt <= startAt) found.ends = 'Choose an end on or after the start';
-    setErrors(found);
-
-    const first = Object.keys(found)[0];
-    if (first) {
-      document.getElementById(id(first))?.focus();
-      return;
-    }
+    // A draft without a code can still be checked; the code only matters when it saves.
+    if (Object.keys(found).some((k) => k !== 'code')) return { discount: null, found };
 
     const scope =
       target === 'keep'
@@ -109,22 +106,43 @@ export function DiscountForm({ initial, submitLabel, onSubmit }: {
         ? { bps: initial.bps, off: initial.off }
         : { bps: kind === 'percent' ? amount! : 0, off: kind === 'amount' ? amount! : 0 };
 
-    onSubmit({
-      ...initial,
-      ...scope,
-      ...money,
-      id: code.trim(),
-      class: cls,
-      supported: kind !== 'unsupported',
-      method,
-      minSubtotal: least!,
-      combinesWith: combines,
-      tags: splitTags(tags),
-      acceptsTags: splitTags(accepts),
-      starts: startAt ?? null,
-      // An unchanged end keeps its exact time, so a Shopify end at 3pm isn't moved to midnight.
-      ends: ends === endField(initial.ends) ? initial.ends : endAt ?? null,
-    });
+    return {
+      found,
+      discount: {
+        ...initial,
+        ...scope,
+        ...money,
+        id: code.trim(),
+        class: cls,
+        supported: kind !== 'unsupported',
+        method,
+        minSubtotal: least!,
+        combinesWith: combines,
+        tags: splitTags(tags),
+        acceptsTags: splitTags(accepts),
+        starts: startAt ?? null,
+        // An unchanged end keeps its exact time, so a Shopify end at 3pm isn't moved to midnight.
+        ends: ends === endField(initial.ends) ? initial.ends : endAt ?? null,
+      },
+    };
+  };
+
+  const draftKey = JSON.stringify([kind, code, value, level, target, minimum, method, combines, tags, accepts, starts, ends]);
+  useEffect(() => {
+    onDraft?.(build().discount);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const { discount, found } = build();
+    setErrors(found);
+    const first = Object.keys(found)[0];
+    if (first || !discount) {
+      document.getElementById(id(first ?? 'code'))?.focus();
+      return;
+    }
+    onSubmit(discount);
   };
 
   return (

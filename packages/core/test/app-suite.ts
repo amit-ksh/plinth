@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import {
   applyChanges, audit, breakdown, defaultState, explainStack, fromShopify, TEMPLATES, DISCOUNTS_TEMPLATE, formatMoney, importCsv, InputError, loadStore,
   netRevenue, parseCsv, parseMoney, parsePercent, parsePromotion, PRODUCTS_TEMPLATE, queries, readStore, SAMPLE_SCENARIO,
-  SAMPLE_STORE, suggestFixes, Workspace,
+  SAMPLE_STORE, suggestFixes, validate, Workspace, demoStore,
   type Discount, type Driver, type StoreInput,
 } from '../src/index.ts';
 import { createSlots } from '../src/slots.ts';
+import { DEMO_REACH } from '../src/demo.ts';
 import { SHOPIFY_GOLDEN } from './shopify-golden.ts';
 
 const NOW = Date.parse('2026-11-23T00:00:00Z');
@@ -147,6 +148,36 @@ export function runAppSuite(name: string, open: () => Promise<Driver>): void {
     const welcome = w.snapshot().store.discounts.find((d) => d.id === 'WELCOME15')!;
     assert.throws(() => w.saveDiscount({ ...welcome, id: 'FREESHIP' }, 'WELCOME15'), InputError);
     assert.equal(w.saveDiscount({ ...welcome, bps: 100 }, 'WELCOME15').audit.counts.leak, 0);
+  });
+
+  test(`${name}: missing costs fill in one change that one undo takes back`, async () => {
+    const w = await workspace();
+    const before = w.snapshot();
+    const missing = before.store.variants.filter((v) => v.cost === null).map((v) => v.id);
+    assert.ok(missing.length > 0);
+    const after = w.setCosts(missing.map((id) => ({ id, cost: 1000 })));
+    assert.equal(after.store.variants.filter((v) => v.cost === null).length, 0);
+    assert.ok(after.canUndo);
+    assert.equal(w.undo().store.variants.filter((v) => v.cost === null).length, missing.length);
+    assert.throws(() => w.setCosts([{ id: 'no-such-product', cost: 100 }]), InputError);
+    assert.throws(() => w.setCosts([{ id: missing[0], cost: -5 }]));
+  });
+
+  test(`${name}: the agent tools answer from the audit and apply a fix only with a yes`, async () => {
+    const w = await workspace();
+    const audit = JSON.parse(w.agentTool('audit_store', { limit: 5 }).text);
+    assert.equal(audit.leaks[0].id, 'jacket');
+    const explained = JSON.parse(w.agentTool('explain_leak', { product: 'jacket' }).text);
+    const fixId = explained.fixes[0].fixId;
+    const refused = w.agentTool('apply_fix', { product: 'jacket', fixId });
+    assert.ok(refused.isError && !refused.changed);
+    assert.equal(w.snapshot().audit.counts.leak, 2, 'nothing changed without a yes');
+    const applied = w.agentTool('apply_fix', { product: 'jacket', fixId, confirmed: true });
+    assert.ok(!applied.isError && applied.changed);
+    assert.equal(JSON.parse(applied.text).stateAfter, 'clear_in_model');
+    assert.equal(w.snapshot().app.history.length, 1);
+    assert.ok(w.agentTool('nope', {}).isError);
+    assert.ok(w.agentTool('check_variant', { search: 'x'.repeat(500) }).isError);
   });
 
   test(`${name}: checking a promotion never writes`, async () => {
@@ -471,5 +502,46 @@ export function runAppSuite(name: string, open: () => Promise<Driver>): void {
     const db = await loaded(SAMPLE_STORE);
     const w = new Workspace({ saved: 'read-only', active: () => db, replace: () => assert.fail(), scratch: () => db });
     assert.deepEqual(w.snapshot().app, defaultState(true));
+  });
+
+  test(`${name}: the demo store validates, and its usage adds up the same way every time`, async () => {
+    const w = new Workspace(createSlots([await open(), await open()], await open(), 'memory'), () => NOW, demoStore, DEMO_REACH);
+    const store = w.snapshot().store;
+    validate(store);
+    assert.equal(store.variants.length, 50);
+    assert.ok(store.variants.every((v) => v.image?.startsWith('/demo/')));
+
+    const usage = w.usage({ days: 30 });
+    assert.equal(usage.source, 'demo');
+    assert.equal(usage.days.length, 30);
+    const sum = (key: 'orders' | 'discounted' | 'given' | 'lost') => usage.days.reduce((n, d) => n + d[key], 0);
+    for (const key of ['orders', 'discounted', 'given', 'lost'] as const) assert.equal(sum(key), usage.totals[key], key);
+    assert.ok(usage.totals.discounted > 0 && usage.totals.discounted <= usage.totals.orders);
+    assert.equal(usage.losses.reduce((n, l) => n + l.lost, 0), usage.totals.lost);
+    assert.deepEqual(w.usage({ days: 30 }), usage, 'the same day gives the same history');
+
+    const boots = w.usage({ days: 30, discount: 'BOOT20' });
+    assert.ok(boots.totals.discounted <= usage.totals.discounted);
+    assert.ok(boots.discounts.every((d) => d.id === 'BOOT20' || boots.discounts.some((b) => b.id === 'BOOT20')));
+    assert.throws(() => w.usage({ days: 0 }), InputError);
+  });
+
+  test(`${name}: an imported store has no usage source`, async () => {
+    const w = await workspace();
+    w.useImport(SAMPLE_STORE, 'Imported');
+    assert.equal(w.usage({ days: 7 }).source, 'none');
+  });
+
+  test(`${name}: a draft reports every product it reaches, worst first, and what it stacks with`, async () => {
+    const w = await workspace();
+    const draft = { ...SAMPLE_STORE.discounts[0], id: 'TRY30', title: 'Try', bps: 3000, collections: ['footwear'], combinesWith: ['order', 'shipping'] as Discount['combinesWith'] };
+    const check = w.checkDiscount(draft);
+    const footwear = SAMPLE_STORE.variants.filter((v) => v.collections.includes('footwear') && v.cost !== null);
+    assert.equal(check.affected.length, footwear.length);
+    assert.ok(check.affected.every((a) => a.outcome.stack.includes('TRY30')));
+    const margins = check.affected.map((a) => (a.outcome.net - a.outcome.cost) / a.outcome.qty);
+    assert.deepEqual(margins, [...margins].sort((x, y) => x - y));
+    assert.equal(check.affected.filter((a) => a.state === 'leak').length, check.leaks.length);
+    assert.deepEqual(check.stacksWith.map((d) => d.id).sort(), ['FREESHIP', 'WELCOME15']);
   });
 }

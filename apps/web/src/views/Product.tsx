@@ -1,14 +1,21 @@
 import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
+import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
+import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon';
+import DiscountTag01Icon from '@hugeicons/core-free-icons/DiscountTag01Icon';
+import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
 import Link01Icon from '@hugeicons/core-free-icons/Link01Icon';
 import Undo02Icon from '@hugeicons/core-free-icons/Undo02Icon';
 import ViewIcon from '@hugeicons/core-free-icons/ViewIcon';
+import StarIcon from '@hugeicons/core-free-icons/StarIcon';
+import Wrench01Icon from '@hugeicons/core-free-icons/Wrench01Icon';
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { describeChange, parseMoney, UNKNOWN_TEXT } from '../../../../packages/core/src/format.ts';
 import { changeId, type Fix } from '../../../../packages/core/src/fixes.ts';
 import type { Explained, ProductDetail } from '../../../../packages/core/src/workspace.ts';
 import { editable, useApp } from '../context.ts';
 import { call, explainError } from '../engine.ts';
-import { Disclosure, Icon, Issues, Page, plural, StateBadge } from '../ui.tsx';
+import { Disclosure, Icon, Issues, MoreMenu, Page, plural, Sheet, StateBadge } from '../ui.tsx';
 
 const KIND = { price: '', product: 'product', order: 'order', shipping: 'you pay shipping' } as const;
 
@@ -52,6 +59,100 @@ function Receipt({ explained }: { explained: Explained }) {
   );
 }
 
+function sideEffects(fix: Fix): string {
+  if (!fix.breaks.length) return 'No profitable combination is affected.';
+  return `${plural(fix.breaks.length, {
+    one: 'Side effect: {n} profitable combination stops working',
+    other: 'Side effect: {n} profitable combinations stop working',
+  })}${fix.breaks.length === 1 ? ` (${fix.breaks[0].join(' + ')})` : ''}.`;
+}
+
+function FixSteps({ fix }: { fix: Fix }) {
+  return (
+    <ol className={fix.changes.length > 1 ? 'steps' : 'section'}>
+      {fix.changes.map((c, i) => {
+        const { title: what, setting } = describeChange(c);
+        return (
+          <li key={i}>
+            <h3>{what}</h3>
+            <p className="caption muted">{setting}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+type FixOrder = 'recommended' | 'reach' | 'fewest';
+const FIX_ORDER: Record<FixOrder, string> = {
+  recommended: 'Recommended first',
+  reach: 'Fixes the most products first',
+  fewest: 'Fewest changes first',
+};
+
+/** Every way to fix this product as a list of actions; each one opens to show what it changes and its side effects. */
+function FixOptions({ fixes, id, product, current, order, onPreview }: { fixes: Fix[]; id: string; product: string; current?: string; order: FixOrder; onPreview: (id: string) => void }) {
+  const { data, change } = useApp();
+  const others = (f: Fix) => f.closes.filter((closed) => closed !== id).length;
+  const rank = (f: Fix) => fixes.indexOf(f);
+  const sorted = fixes.slice().sort((a, b) =>
+    (order === 'reach' ? others(b) - others(a) : order === 'fewest' ? a.changes.length - b.changes.length : 0) || rank(a) - rank(b));
+  return (
+    <ul className="fix-options">
+      {sorted.map((f) => {
+        const i = rank(f);
+        const listed = data.app.checklist.some((item) => !item.done && item.id === changeId(f.changes));
+        const more = others(f);
+        return (
+          <li key={f.id}>
+            <details className={`fix-option${i === 0 ? ' recommended' : ''}`}>
+              <summary>
+                <span className="fix-option-mark" aria-hidden="true">{i === 0 ? <Icon icon={StarIcon} size={15} strong /> : i + 1}</span>
+                <span className="fix-option-main">
+                  <strong>
+                    {describeChange(f.changes[0]).title}
+                    {f.changes.length > 1 ? plural(f.changes.length - 1, { one: ' and {n} more change', other: ' and {n} more changes' }) : ''}
+                  </strong>
+                  <span className="fix-option-tags">
+                    {i === 0 && <span className="badge accent">Recommended</span>}
+                    {f.id === current && <span className="badge">Previewing</span>}
+                    {listed && <span className="badge">On your checklist</span>}
+                    <span className={`caption ${f.breaks.length ? 'muted' : 'good-text'}`}>
+                      {f.breaks.length ? plural(f.breaks.length, { one: 'Breaks {n} profitable combination', other: 'Breaks {n} profitable combinations' }) : 'No side effects'}
+                    </span>
+                    {more > 0 && <span className="caption good-text">{plural(more, { one: 'Also fixes {n} product', other: 'Also fixes {n} products' })}</span>}
+                  </span>
+                </span>
+                <Icon icon={ArrowDown01Icon} strong />
+              </summary>
+              <div className="fix-option-body">
+                <p className="caption muted">What it changes, and where:</p>
+                <FixSteps fix={f} />
+                <ul className="fix-facts caption">
+                  <li className={f.breaks.length ? 'muted' : 'good-text'}>{sideEffects(f)}</li>
+                  {f.breaks.length > 1 && <li className="muted">{f.breaks.slice(0, 4).map((b) => b.join(' + ')).join(', ')}{f.breaks.length > 4 ? ', …' : ''}</li>}
+                  {more > 0 && <li className="good-text">{plural(more, { one: 'Also fixes {n} other product.', other: 'Also fixes {n} other products.' })}</li>}
+                </ul>
+                <div className="actions">
+                  <button className="btn with-icon" onClick={() => onPreview(f.id)}><Icon icon={ViewIcon} />Preview</button>
+                  {listed ? (
+                    <a className="btn" href="#checklist">View checklist</a>
+                  ) : (
+                    <button className={`btn with-icon${i === 0 ? ' primary' : ''}`} onClick={() => change(() => call('addToChecklist', f.changes, product), 'Fix added to your checklist')}>
+                      <Icon icon={Add01Icon} strong />
+                      Add to checklist
+                    </button>
+                  )}
+                </div>
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function CostForm({ id, cost, open }: { id: string; cost: number | null; open: boolean }) {
   const { change } = useApp();
   const [value, setValue] = useState(cost === null ? '' : editable(cost));
@@ -86,11 +187,13 @@ function CostForm({ id, cost, open }: { id: string; cost: number | null; open: b
 }
 
 export function Product({ id }: { id: string }) {
-  const { data, change, money } = useApp();
+  const { data, change, money, notify } = useApp();
+  const [order, setOrder] = useState<FixOrder>('recommended');
   const [detail, setDetail] = useState<ProductDetail | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const refocus = useRef(false);
 
   useEffect(() => {
@@ -125,7 +228,7 @@ export function Product({ id }: { id: string }) {
 
   if (!row) {
     return (
-      <Page title="Product not found" lead="It may have been replaced by an import." back={{ href: '#audit', label: 'Leaks' }}>
+      <Page title="Product not found" lead="It may have been replaced by an import." back={{ href: '#audit', label: 'Margin leaks' }}>
         <div className="actions"><a className="btn primary" href="#products">See all products</a></div>
       </Page>
     );
@@ -163,7 +266,7 @@ export function Product({ id }: { id: string }) {
   };
 
   return (
-    <Page title={title} lead={lead} back={{ href: '#audit', label: 'Leaks' }}>
+    <Page title={title} lead={lead} back={{ href: '#audit', label: 'Margin leaks' }}>
       <Issues issues={issues} />
 
       {shown && (
@@ -193,27 +296,37 @@ export function Product({ id }: { id: string }) {
       )}
 
       {state === 'leak' && fix && (
-        <section className="card" aria-labelledby="fix-title">
-          <h2 id="fix-title">How to fix it</h2>
-          <ol className={fix.changes.length > 1 ? 'steps' : 'section'}>
-            {fix.changes.map((c, i) => {
-              const { title: what, setting } = describeChange(c);
-              return (
-                <li key={i}>
-                  <h3>{what}</h3>
-                  <p className="caption muted">{setting}</p>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="muted">
-            {fix.breaks.length
-              ? `${plural(fix.breaks.length, {
-                  one: 'Side effect: {n} profitable combination stops working',
-                  other: 'Side effect: {n} profitable combinations stop working',
-                })}${fix.breaks.length === 1 ? ` (${fix.breaks[0].join(' + ')})` : ''}.`
-              : 'No profitable combination is affected.'}
-          </p>
+        <section className="card fix-card" aria-labelledby="fix-title">
+          <div className="card-head">
+            <h2 id="fix-title">How to fix it</h2>
+            <span className="card-head-end">
+              {fix.id === fixes[0]?.id ? <span className="badge accent"><Icon icon={StarIcon} size={14} strong />Recommended</span> : <span className="badge">Option {fixes.indexOf(fix) + 1}</span>}
+              <MoreMenu label="More fix options">
+                <button
+                  onClick={async () => {
+                    const steps = fix.changes.map((c, i) => {
+                      const d = describeChange(c);
+                      return `${i + 1}. ${d.title} (${d.setting})`;
+                    });
+                    try {
+                      await navigator.clipboard.writeText([`Fix for ${row.title}:`, ...steps].join('\n'));
+                      notify('Steps copied');
+                    } catch {
+                      notify('Couldn’t copy the steps');
+                    }
+                  }}
+                >
+                  <Icon icon={Copy01Icon} />Copy the steps
+                </button>
+                {(worst?.stack ?? []).map((code) => (
+                  <a key={code} href={`#discounts/${encodeURIComponent(code)}`}><Icon icon={DiscountTag01Icon} />Open {code}</a>
+                ))}
+                {row.cost !== null && <a href="#costs"><Icon icon={Wrench01Icon} />Correct the cost</a>}
+              </MoreMenu>
+            </span>
+          </div>
+          <FixSteps fix={fix} />
+          <p className="muted">{sideEffects(fix)}</p>
           <div className="actions">
             <button id="preview-toggle" className={`btn with-icon${preview ? '' : ' primary'}`} onClick={togglePreview}>
               <Icon icon={preview ? Undo02Icon : ViewIcon} strong />
@@ -231,6 +344,47 @@ export function Product({ id }: { id: string }) {
               </button>
             )}
           </div>
+          {fixes.length > 1 && (
+            <button id="all-fixes" className="fix-more" onClick={() => setSheet(true)}>
+              <Icon icon={Wrench01Icon} size={20} />
+              <span className="fix-more-main">
+                <strong>{plural(fixes.length - 1, { one: 'See {n} other way to fix it', other: 'See {n} other ways to fix it' })}</strong>
+                <span className="caption muted">Compare what each one changes and its side effects</span>
+              </span>
+              <Icon icon={ArrowRight01Icon} />
+            </button>
+          )}
+          <Sheet
+            open={sheet}
+            onClose={() => setSheet(false)}
+            title={`Ways to fix ${row.title}`}
+            description={`${plural(fixes.length, { one: '{n} action', other: '{n} actions' })}, ${FIX_ORDER[order].toLowerCase()}. Open one to see what it changes.`}
+            actions={
+              <MoreMenu label="Sort and more">
+                {(Object.keys(FIX_ORDER) as FixOrder[]).map((key) => (
+                  <button key={key} role="menuitemradio" aria-checked={order === key} onClick={() => setOrder(key)}>
+                    <span className="menu-check">{order === key && <Icon icon={Tick02Icon} />}</span>
+                    {FIX_ORDER[key]}
+                  </button>
+                ))}
+                <a href="#discounts" onClick={() => setSheet(false)}><Icon icon={DiscountTag01Icon} />Review all discounts</a>
+              </MoreMenu>
+            }
+          >
+            <FixOptions
+              fixes={fixes}
+              id={id}
+              order={order}
+              product={row.title}
+              current={preview ? fix.id : undefined}
+              onPreview={(fixId) => {
+                setSheet(false);
+                refocus.current = true;
+                setChosen(fixId);
+                setPreviewing(true);
+              }}
+            />
+          </Sheet>
         </section>
       )}
 
@@ -240,33 +394,6 @@ export function Product({ id }: { id: string }) {
       )}
 
       <div className="section">
-        {state === 'leak' && fixes.length > 1 && (
-          <Disclosure summary={plural(fixes.length - 1, { one: 'Show {n} other fix', other: 'Show {n} other fixes' })}>
-            <ul className="rows">
-              {fixes.filter((f) => f.id !== fix?.id).slice(0, 5).map((f) => (
-                <li key={f.id}>
-                  <button
-                    className="row"
-                    onClick={() => {
-                      refocus.current = true;
-                      setChosen(f.id);
-                      setPreviewing(true);
-                    }}
-                  >
-                    <span className="body">
-                      <strong>{f.changes.map((c) => describeChange(c).title).join(', then ')}</strong>
-                      <span className="caption muted">
-                        {f.breaks.length
-                          ? plural(f.breaks.length, { one: 'Also stops {n} profitable combination', other: 'Also stops {n} profitable combinations' })
-                          : 'No side effects'}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
-        )}
         {!!detail?.worst?.pairs.length && (
           <Disclosure summary="Why can these be used together?">
             <ul className="facts">

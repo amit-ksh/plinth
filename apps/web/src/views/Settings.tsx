@@ -201,7 +201,7 @@ function AlertsSection({ live }: { live: boolean }) {
     >
       <h3>Alerts</h3>
       <p className="muted">
-        When a discount, product or cost changes in Shopify, Plinth shows it here and offers to re-check for leaks.
+        When a discount, product or cost changes in Shopify, Plinth shows it here and offers to re-check it.
         {current ? ' It also posts to your Slack channel.' : ' It can also post to a Slack channel.'}
       </p>
       {current && <p className="caption">Posting to <span className="code">{current}</span></p>}

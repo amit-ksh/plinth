@@ -77,6 +77,9 @@ WITH row.profile AS profile, row.members AS members, next.id AS added, count(c) 
 WHERE linked = size(members)
 RETURN profile, members + [added] AS members`;
 
+/** Every pair of discounts that can be used together, as `lower|higher` IDs. */
+export const PAIR_KEYS = `MATCH (:Discount)-[c:COMBINES_WITH]->(:Discount) RETURN c.key AS key`;
+
 export const EXPLAIN_STACK = `MATCH (a:Discount)-[c:COMBINES_WITH]->(b:Discount)
 WHERE a.id IN $stack AND b.id IN $stack
 RETURN c.key AS key, a.id AS left, b.id AS right, c.rule AS rule

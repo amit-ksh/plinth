@@ -15,6 +15,8 @@ export class InputError extends Error {
 
 /** Images are only ever shown, never fetched by the engine, and must be https. */
 export function isImageUrl(value: string): boolean {
+  // The demo store's pictures ship with the app.
+  if (/^\/demo\/[a-z-]+\.svg$/.test(value)) return true;
   try {
     return new URL(value).protocol === 'https:';
   } catch {

@@ -4,11 +4,13 @@ import type { Snapshot } from '../../../packages/core/src/workspace.ts';
 import { Context, readRoute, type Route } from './context.ts';
 import { call, explainError } from './engine.ts';
 import { useAgentSync } from './desktop.ts';
+import { agentLink } from './agentLink.ts';
 import { Shell } from './Shell.tsx';
 import { Audit } from './views/Audit.tsx';
 import { Calendar } from './views/Calendar.tsx';
 import { Checklist } from './views/Checklist.tsx';
 import { Connect } from './views/Connect.tsx';
+import { Costs } from './views/Costs.tsx';
 import { Discounts } from './views/Discounts.tsx';
 import { History } from './views/History.tsx';
 import { Home } from './views/Home.tsx';
@@ -22,8 +24,9 @@ function View({ route }: { route: Route }) {
     case 'audit': return <Audit />;
     case 'product': return <Product id={route.id ?? ''} key={route.id} />;
     case 'products': return <Products />;
+    case 'costs': return <Costs />;
     case 'discounts': return <Discounts id={route.id} />;
-    case 'calendar': return <Calendar />;
+    case 'calendar': return <Calendar tab={route.id} />;
     case 'history': return <History />;
     case 'checklist': return <Checklist />;
     case 'import': return <Import />;
@@ -56,6 +59,18 @@ export function App() {
   }, []);
 
   useAgentSync(data);
+
+  // The AI agent changed the audit from another app: show it here, with undo.
+  useEffect(
+    () =>
+      agentLink.onChange(() => {
+        call('snapshot').then((next) => {
+          setData(next);
+          setToast({ message: 'Your AI agent applied a fix. See History or the Checklist', undo: next.canUndo });
+        }, () => {});
+      }),
+    [],
+  );
 
   const ready = data !== null;
   useEffect(() => {

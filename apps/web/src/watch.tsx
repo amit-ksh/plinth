@@ -69,7 +69,7 @@ export function ChangesBanner() {
         setEvents([]);
         return snap;
       },
-      () => (fresh.length ? `New leak: ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}` : 'Re-checked. No new leak found'),
+      () => (fresh.length ? `Now below cost: ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}` : 'Re-checked. Nothing new sells below cost'),
     );
   };
 

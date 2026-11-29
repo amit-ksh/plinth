@@ -11,6 +11,7 @@
 // POST /api/shopify/webhooks    Shopify's change notifications, verified by signature.
 // GET  /api/shopify/changes     the store's recent changes, for this browser's session.
 // GET/POST /api/shopify/alerts  the store's Slack alert URL.
+// POST /api/mcp/<link>          the AI agent link (agent.ts), relayed to the merchant's open tab.
 //
 // The token lives only in an encrypted HttpOnly cookie that expires with it. KV keeps, per store, the last
 // 100 change notices (names only, never costs) and the Slack URL.
@@ -23,6 +24,9 @@ import {
   describeWebhook, isSlackUrl, normalizeShop, openSession, randomState, readCookie, scriptJson, sealSession, validHmac, validWebhook,
   type ChangeEvent, type Session,
 } from './oauth.ts';
+import { agent, type RelayNamespace } from './agent.ts';
+
+export { AgentRelay } from './agent.ts';
 
 interface KV {
   get(key: string): Promise<string | null>;
@@ -35,6 +39,7 @@ interface Env {
   PLINTH_KV?: KV;
   SHOPIFY_API_KEY: string;
   SHOPIFY_API_SECRET: string;
+  AGENT_RELAY?: RelayNamespace;
 }
 
 const STATE_COOKIE = 'plinth_shopify_state';
@@ -297,6 +302,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/api/shopify/start') return start(url, env);
     if (request.method === 'GET' && url.pathname === '/api/shopify/callback') return callback(request, url, env);
     if (url.pathname.startsWith('/api/shopify/')) return api(request, url, env);
+    if (url.pathname.startsWith('/api/mcp/') || url.pathname.startsWith('/api/agent/')) return agent(request, url, env.AGENT_RELAY);
     if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404, headers: SECURITY });
     return env.ASSETS.fetch(request);
   },

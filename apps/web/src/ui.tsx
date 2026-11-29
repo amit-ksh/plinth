@@ -1,12 +1,94 @@
 import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
 import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
 import ArrowLeft01Icon from '@hugeicons/core-free-icons/ArrowLeft01Icon';
+import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon';
 import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
 import DropletIcon from '@hugeicons/core-free-icons/DropletIcon';
 import HelpCircleIcon from '@hugeicons/core-free-icons/HelpCircleIcon';
+import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { State } from '../../../packages/core/src/types.ts';
+
+/** A panel that slides in from the side, over a dimmed page. Built on a modal dialog, so focus stays inside. */
+export function Sheet({ open, onClose, title, description, actions, children }: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: ReactNode;
+  /** Extra controls beside the close button, such as a MoreMenu. */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby={`${id}-title`}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <div className="sheet-head">
+        <div>
+          <h2 id={`${id}-title`}>{title}</h2>
+          {description && <p className="caption muted">{description}</p>}
+        </div>
+        <span className="sheet-actions">
+          {actions}
+          <button className="btn ghost round" aria-label="Close" onClick={onClose}>
+            <Icon icon={Cancel01Icon} size={20} />
+          </button>
+        </span>
+      </div>
+      <div className="sheet-body">{open && children}</div>
+    </dialog>
+  );
+}
+
+/** A “more” button that opens a small menu of secondary actions. Uses the browser popover, so it sits above dialogs too. */
+export function MoreMenu({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <button ref={button} className="btn ghost round" aria-label={label} popoverTarget={id}>
+        <Icon icon={MoreHorizontalIcon} size={20} />
+      </button>
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        className="menu popover-menu"
+        role="menu"
+        aria-label={label}
+        onToggle={(e) => {
+          if ((e.nativeEvent as ToggleEvent).newState !== 'open' || !button.current || !menu.current) return;
+          const r = button.current.getBoundingClientRect();
+          const w = menu.current.offsetWidth;
+          menu.current.style.top = `${r.bottom + 6}px`;
+          menu.current.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+          menu.current.querySelector<HTMLElement>('button, a')?.focus();
+        }}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) menu.current?.hidePopover();
+        }}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
 
 /** Every icon goes through here: one library, stroke matched to the weight of the text beside it. */
 export function Icon({ icon, size = 18, strong = false }: { icon: IconSvgElement; size?: number; strong?: boolean }) {
@@ -16,10 +98,10 @@ export function Icon({ icon, size = 18, strong = false }: { icon: IconSvgElement
 }
 
 export const STATE = {
-  leak: { label: 'Leak', icon: DropletIcon },
+  leak: { label: 'Below cost', icon: DropletIcon },
   unknown: { label: 'Can’t be sure', icon: HelpCircleIcon },
   thin: { label: 'Thin margin', icon: Alert02Icon },
-  clear_in_model: { label: 'No leak found', icon: CheckmarkCircle02Icon },
+  clear_in_model: { label: 'Above cost', icon: CheckmarkCircle02Icon },
 } as const satisfies Record<State, { label: string; icon: IconSvgElement }>;
 
 export function StateBadge({ state }: { state: State }) {
@@ -127,7 +209,7 @@ export function Thumb({ title, image }: { title: string; image?: string }) {
 /** A row of filter buttons with counts, like the status tabs above a Shopify admin table. */
 export function Filters<K extends string>({ label, options, value, onChange }: {
   label: string;
-  options: { key: K; label: string; count: number }[];
+  options: { key: K; label: string; count?: number }[];
   value: K;
   onChange: (key: K) => void;
 }) {
@@ -136,7 +218,7 @@ export function Filters<K extends string>({ label, options, value, onChange }: {
       {options.map((o) => (
         <button key={o.key} className="filter" aria-pressed={value === o.key} onClick={() => onChange(o.key)}>
           {o.label}
-          <span className="filter-count num">{o.count}</span>
+          {o.count !== undefined && <span className="filter-count num">{o.count}</span>}
         </button>
       ))}
     </div>

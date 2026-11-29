@@ -13,11 +13,13 @@ import * as Q from './queries.ts';
 import { readStore } from './read.ts';
 import { buildReport } from './report.ts';
 import { SAMPLE_STORE } from './sample.ts';
+import { simulateOrders, summarizeUsage, USAGE_HISTORY_DAYS, type Order, type Usage, type UsageFilter } from './usage.ts';
 import { loadStore } from './store.ts';
 import type {
   AuditResult, Discount, Driver, Outcome, PairRule, Scenario, StoreInput, UnknownReason, VariantAudit,
 } from './types.ts';
 import { InputError, validate } from './validate.ts';
+import { runAgentTool, type AgentResult } from './agent-tools.ts';
 
 export type Saved = 'device' | 'memory' | 'locked' | 'unavailable' | 'read-only';
 
@@ -61,6 +63,21 @@ export interface PromotionCheck {
   belowFloor: { id: string; title: string; outcome: Outcome; floorBps: number }[];
   /** Set when the guardrails are in Block mode and this change breaks them. */
   blocked: boolean;
+  /** Every product the discount reaches, with the lowest price it can sell at when stacked. Worst margin first. */
+  affected: Affected[];
+  /** The discounts it can be used together with, and on how many products. */
+  stacksWith: { id: string; title: string; class: Discount['class']; products: number }[];
+}
+
+export interface Affected {
+  id: string;
+  title: string;
+  image?: string;
+  price: number;
+  cost: number | null;
+  /** The lowest-margin way to buy it with this discount. */
+  outcome: Outcome;
+  state: 'leak' | 'thin' | 'clear' | 'unknown';
 }
 
 /** How a change was saved: written to Shopify first (with the discount's Shopify ID after), or only here. */
@@ -117,13 +134,22 @@ export class Workspace {
   private asOf = 0;
   private full: AuditResult | null = null;
   private previous: { store: StoreInput; app: AppState } | null = null;
+  private seed: (now: number) => StoreInput;
+  private reachOf: Record<string, number>;
+  private orders: Order[] | null = null;
 
-  constructor(persistence: Persistence, now: () => number = Date.now) {
+  /**
+   * `seed` is the store a first run and "Load the sample" start from; `reach` is how likely a simulated shopper
+   * is to use each of its codes.
+   */
+  constructor(persistence: Persistence, now: () => number = Date.now, seed: (now: number) => StoreInput = () => SAMPLE_STORE, reach: Record<string, number> = {}) {
     this.persistence = persistence;
     this.now = now;
+    this.seed = seed;
+    this.reachOf = reach;
     if (!persistence.active()) {
       persistence.replace((db) => {
-        loadStore(db, SAMPLE_STORE);
+        loadStore(db, seed(now()));
         db.query(Q.WRITE_APP, { json: JSON.stringify(defaultState(true)) });
       });
     }
@@ -248,7 +274,31 @@ export class Workspace {
         .map((v) => ({ id: v.id, title: v.title, reasons: v.unknown })),
       belowFloor,
       blocked: this.app.guardrails.mode === 'block' && (leaks.length > 0 || belowFloor.length > 0),
+      ...this.reach(draft, after, discount, scenario),
     };
+  }
+
+  /** Which products a draft reaches, at what price, and which discounts it stacks with there. */
+  private reach(draft: StoreInput, after: AuditResult, discount: Discount, scenario: Scenario): Pick<PromotionCheck, 'affected' | 'stacksWith'> {
+    const images = new Map(draft.variants.map((v) => [v.id, v.image]));
+    const margin = (o: Outcome) => (o.net - o.cost) / o.qty;
+    const affected: Affected[] = [];
+    const partners = new Map<string, number>();
+    for (const v of after.variants) {
+      const o = v.focusWorst ?? v.focus;
+      if (!o) continue;
+      const floorBps = scenario.floors?.[v.id] ?? scenario.floorBps ?? 0;
+      const state = v.cost === null ? 'unknown' : o.net < o.cost ? 'leak' : floorBps && (o.net - o.cost) * 10000 < floorBps * o.net ? 'thin' : 'clear';
+      const image = images.get(v.id);
+      affected.push({ id: v.id, title: v.title, ...(image ? { image } : {}), price: v.price, cost: v.cost, outcome: o, state });
+      for (const id of o.stack) if (id !== discount.id) partners.set(id, (partners.get(id) ?? 0) + 1);
+    }
+    affected.sort((a, b) => (a.cost === null ? 1 : 0) - (b.cost === null ? 1 : 0) || margin(a.outcome) - margin(b.outcome));
+    const byId = new Map(draft.discounts.map((d) => [d.id, d]));
+    const stacksWith = [...partners]
+      .map(([id, products]) => ({ id, title: byId.get(id)?.title ?? id, class: byId.get(id)?.class ?? 'product', products }))
+      .sort((a, b) => b.products - a.products || a.id.localeCompare(b.id));
+    return { affected, stacksWith };
   }
 
   /** Margin floors per collection and whether breaking them warns or blocks. */
@@ -452,6 +502,15 @@ export class Workspace {
     return this.commit({ ...this.store, variants }, this.app);
   }
 
+  /** Several costs in one change, so one undo takes them all back. */
+  setCosts(costs: { id: string; cost: number | null }[]): Snapshot {
+    const byId = new Map(costs.map((c) => [c.id, c.cost]));
+    const missing = [...byId.keys()].filter((id) => !this.store.variants.some((v) => v.id === id));
+    if (missing.length) throw new InputError([`There is no product with the ID “${missing[0]}”`]);
+    const variants = this.store.variants.map((v) => (byId.has(v.id) ? { ...v, cost: byId.get(v.id)! } : v));
+    return this.commit({ ...this.store, variants }, this.app);
+  }
+
   saveSettings(settings: Settings, plus: boolean): Snapshot {
     checkSettings(settings);
     const app = { ...this.app, settings: { ...settings, storeName: settings.storeName.trim() } };
@@ -506,7 +565,26 @@ export class Workspace {
   }
 
   resetSample(): Snapshot {
-    return this.commit(SAMPLE_STORE, defaultState(true));
+    this.orders = null;
+    return this.commit(this.seed(this.now()), defaultState(true));
+  }
+
+  /**
+   * Discount use over the last days. Only the sample has an order log, simulated once per session and priced with
+   * the audit's arithmetic; other stores report no source until order data is connected.
+   */
+  usage(filter: UsageFilter): Usage {
+    if (!Number.isSafeInteger(filter.days) || filter.days < 1 || filter.days > USAGE_HISTORY_DAYS / 2) throw new InputError(['Show from 1 to 90 days']);
+    if (!this.app.sample) {
+      const none = summarizeUsage([], this.store, filter, this.now());
+      return { ...none, source: 'none' };
+    }
+    if (!this.orders) {
+      const pairs = new Set(this.db.query<{ key: string }>(Q.PAIR_KEYS).map((r) => r.key));
+      const { shippingCost, maxQty } = this.app.settings;
+      this.orders = simulateOrders(this.store, pairs, shippingCost, maxQty, this.now(), { reach: this.reachOf });
+    }
+    return summarizeUsage(this.orders, this.store, filter, this.now());
   }
 
   undo(): Snapshot {
@@ -517,12 +595,18 @@ export class Workspace {
     return { ...snapshot, canUndo: false };
   }
 
+  /** One MCP tool call from an AI agent, answered from this audit. */
+  agentTool(name: string, args: unknown): AgentResult {
+    return runAgentTool(this, name, args);
+  }
+
   backup(): string {
     return JSON.stringify({ format: BACKUP_FORMAT, version: 1, store: this.store, app: this.app }, null, 2);
   }
 
   restore(text: string): Snapshot {
     const { store, app } = readBackup(text);
+    this.orders = null;
     return this.commit(store, app);
   }
 

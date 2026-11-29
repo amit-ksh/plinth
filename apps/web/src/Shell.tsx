@@ -32,28 +32,29 @@ const SAVED = {
   'read-only': 'Read only',
 } as const;
 
-/** A plinth: the stepped base a column stands on, the floor a price should never go under. */
+/** A P standing on a plinth: the stepped base a price should never go under. */
 function Mark() {
   return (
     <span className="mark" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-        <rect x="7" y="2.5" width="6" height="7" rx="1" />
-        <rect x="4.5" y="10.5" width="11" height="2.75" rx="1" />
-        <rect x="2.5" y="14.250" width="15" height="3.250" rx="1" />
+        <path d="M6 2h5.5a4.25 4.25 0 0 1 0 8.5H9V12H6Z M9 4.75v3h2.5a1.5 1.5 0 0 0 0-3Z" fillRule="evenodd" />
+        <rect x="4.25" y="13" width="11.5" height="2.25" rx=".9" />
+        <rect x="2.25" y="16" width="15.5" height="2.25" rx=".9" />
       </svg>
     </span>
   );
 }
 
-function NavLink({ href, icon, label, active, count }: {
+function NavLink({ href, icon, label, active, count, tour }: {
   href: string;
   icon: IconSvgElement;
   label: string;
   active: boolean;
   count?: number;
+  tour?: string;
 }) {
   return (
-    <a href={href} aria-current={active ? 'page' : undefined}>
+    <a href={href} aria-current={active ? 'page' : undefined} data-tour={tour}>
       <Icon icon={icon} size={20} />
       <span className="grow">{label}</span>
       {!!count && <span className="count">{count}</span>}
@@ -140,7 +141,7 @@ export function Shell({ route, toast, dismissToast, children }: {
     .filter((v) => v.state === 'leak' || v.state === 'unknown')
     .sort((a, b) => Number(a.state !== 'leak') - Number(b.state !== 'leak'))
     .slice(0, 4);
-  const onHome = !['audit', 'product', 'products', 'discounts', 'calendar', 'history', 'checklist', 'import', 'settings', 'agent'].includes(view);
+  const onHome = !['audit', 'product', 'products', 'discounts', 'calendar', 'history', 'checklist', 'import', 'settings', 'agent', 'costs'].includes(view);
   const onAudit = view === 'audit' || view === 'product';
 
   return (
@@ -187,14 +188,14 @@ export function Shell({ route, toast, dismissToast, children }: {
                 <nav className="nav" aria-label="Main">
                   <span className="nav-label">Overview</span>
                   <NavLink href="#home" icon={Home01Icon} label="Dashboard" active={onHome} />
-                  <NavLink href="#audit" icon={DropletIcon} label="Leaks" active={onAudit} count={data.audit.counts.leak} />
+                  <NavLink href="#audit" icon={DropletIcon} label="Margin leaks" active={onAudit} count={data.audit.counts.leak} tour="nav-leaks" />
                   <NavLink href="#checklist" icon={CheckListIcon} label="Checklist" active={view === 'checklist'} count={toDo} />
                   <span className="nav-label">Promotions</span>
                   <NavLink href="#discounts" icon={DiscountTag01Icon} label="Discounts" active={view === 'discounts'} />
-                  <NavLink href="#calendar" icon={Calendar03Icon} label="Calendar" active={view === 'calendar'} />
+                  <NavLink href="#calendar" icon={Calendar03Icon} label="Calendar" active={view === 'calendar'} tour="nav-calendar" />
                   <NavLink href="#history" icon={WorkHistoryIcon} label="History" active={view === 'history'} />
                   <span className="nav-label">Store</span>
-                  <NavLink href="#products" icon={PackageIcon} label="Products" active={view === 'products'} />
+                  <NavLink href="#products" icon={PackageIcon} label="Products" active={view === 'products' || view === 'costs'} />
                   <NavLink href="#import" icon={Upload01Icon} label="Import" active={view === 'import'} />
                   <NavLink href="#settings" icon={Settings01Icon} label="Settings" active={view === 'settings'} />
                 </nav>

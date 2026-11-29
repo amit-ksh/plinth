@@ -39,7 +39,7 @@ export function ChartCard({ title, subtitle, action, children, wide }: { title: 
 }
 
 /** Ranked horizontal bars, largest first, one hue. The value sits at the bar's tip as text. */
-export function RankedBars({ rows, tone, empty }: { rows: { id: string; label: string; value: number; display: string; href?: string; detail?: string }[]; tone: Tone; empty: string }) {
+export function RankedBars({ rows, tone, empty, plainDetail }: { rows: { id: string; label: string; value: number; display: string; href?: string; detail?: string }[]; tone: Tone; empty: string; plainDetail?: boolean }) {
   if (!rows.length) return <p className="muted chart-empty">{empty}</p>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
@@ -49,7 +49,7 @@ export function RankedBars({ rows, tone, empty }: { rows: { id: string; label: s
           <>
             <span className="ranked-label">
               <span className="ranked-name">{r.label}</span>
-              {r.detail && <span className="caption muted code">{r.detail}</span>}
+              {r.detail && <span className={`caption muted${plainDetail ? '' : ' code'}`}>{r.detail}</span>}
             </span>
             <span className="ranked-bar">
               <span className={`ranked-fill ${tone}`} style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }} />
