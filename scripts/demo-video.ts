@@ -28,7 +28,7 @@ const SCENES = [
   { id: 'dashboard', text: 'Plinth checks every stack of discounts that can apply at the same time. On this demo store, thirteen products lose money today, and the Black Friday sale starting Friday adds twenty-three more.' },
   { id: 'receipt', text: 'Here is the biggest loss. Three discounts stack, and the ski jacket sells sixty-seven dollars below cost. Each pair that can combine is an edge in a Relate graph. A stack is only possible when every pair connects, so Plinth searches the graph for fully connected groups.' },
   { id: 'fixes', text: 'Every fix is listed, recommended first: what it changes, what else it breaks, and how many other products it fixes. Preview shows the result before anything changes.' },
-  { id: 'impact', text: 'Creating a discount shows its impact as you type. Twenty-five percent on outerwear, allowed to combine with order codes, already sells nine jackets below cost.' },
+  { id: 'impact', text: 'Creating a discount shows its impact as you type. Twenty-five percent on outerwear, allowed to combine with order codes, already sells eight jackets below cost.' },
   { id: 'usage', text: 'The usage view shows which codes customers use, and where money was actually lost, here on simulated demo orders.' },
   { id: 'agent', text: 'Your AI agent can use Plinth too. Turn on the link, and one command adds it to Claude Code or Codex. Questions are answered in your open Plinth tab, so costs never leave your browser, and a fix is applied only after you say yes.' },
   { id: 'close', text: 'Connect a real Shopify store, and every change is checked before it reaches Shopify. The math matches a real Shopify checkout on thirteen of thirteen carts. Plinth. Check your next sale before your customers do.' },
@@ -254,6 +254,8 @@ await scene('close', async () => {
   await go('home');
   await page.waitForTimeout(1500);
 });
+// A short hold after the last line, so the video doesn't cut off the final word.
+await page.waitForTimeout(1800);
 
 const total = (Date.now() - t0) / 1000;
 await cdp.send('Page.stopScreencast').catch(() => {});
@@ -279,7 +281,7 @@ const video = join(out, 'plinth-demo.mp4');
 const clips = SCENES.filter((s) => voice[s.id].file);
 const inputs = ['-i', raw, ...clips.flatMap((s) => ['-i', voice[s.id].file!])];
 const filter = clips.length
-  ? clips.map((s, i) => `[${i + 1}:a]adelay=${Math.round((starts[s.id] + 0.25) * 1000)}:all=1[a${i}]`).join(';') + `;${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0,apad[aout]`
+  ? clips.map((s, i) => `[${i + 1}:a]adelay=${Math.round((starts[s.id] + 0.25) * 1000)}:all=1[a${i}]`).join(';') + `;${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,apad[aout]`
   : '';
 execFileSync('ffmpeg', ['-y', '-v', 'error', ...inputs,
   ...(clips.length ? ['-filter_complex', filter, '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '160k', '-shortest'] : ['-an']),
