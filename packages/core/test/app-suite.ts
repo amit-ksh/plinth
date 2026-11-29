@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import {
   applyChanges, audit, breakdown, defaultState, explainStack, fromShopify, TEMPLATES, DISCOUNTS_TEMPLATE, formatMoney, importCsv, InputError, loadStore,
   netRevenue, parseCsv, parseMoney, parsePercent, parsePromotion, PRODUCTS_TEMPLATE, queries, readStore, SAMPLE_SCENARIO,
-  SAMPLE_STORE, suggestFixes, Workspace,
+  SAMPLE_STORE, suggestFixes, validate, Workspace, demoStore,
   type Discount, type Driver, type StoreInput,
 } from '../src/index.ts';
 import { createSlots } from '../src/slots.ts';
+import { DEMO_REACH } from '../src/demo.ts';
 import { SHOPIFY_GOLDEN } from './shopify-golden.ts';
 
 const NOW = Date.parse('2026-11-23T00:00:00Z');
@@ -471,5 +472,46 @@ export function runAppSuite(name: string, open: () => Promise<Driver>): void {
     const db = await loaded(SAMPLE_STORE);
     const w = new Workspace({ saved: 'read-only', active: () => db, replace: () => assert.fail(), scratch: () => db });
     assert.deepEqual(w.snapshot().app, defaultState(true));
+  });
+
+  test(`${name}: the demo store validates, and its usage adds up the same way every time`, async () => {
+    const w = new Workspace(createSlots([await open(), await open()], await open(), 'memory'), () => NOW, demoStore, DEMO_REACH);
+    const store = w.snapshot().store;
+    validate(store);
+    assert.equal(store.variants.length, 50);
+    assert.ok(store.variants.every((v) => v.image?.startsWith('/demo/')));
+
+    const usage = w.usage({ days: 30 });
+    assert.equal(usage.source, 'demo');
+    assert.equal(usage.days.length, 30);
+    const sum = (key: 'orders' | 'discounted' | 'given' | 'lost') => usage.days.reduce((n, d) => n + d[key], 0);
+    for (const key of ['orders', 'discounted', 'given', 'lost'] as const) assert.equal(sum(key), usage.totals[key], key);
+    assert.ok(usage.totals.discounted > 0 && usage.totals.discounted <= usage.totals.orders);
+    assert.equal(usage.losses.reduce((n, l) => n + l.lost, 0), usage.totals.lost);
+    assert.deepEqual(w.usage({ days: 30 }), usage, 'the same day gives the same history');
+
+    const boots = w.usage({ days: 30, discount: 'BOOT20' });
+    assert.ok(boots.totals.discounted <= usage.totals.discounted);
+    assert.ok(boots.discounts.every((d) => d.id === 'BOOT20' || boots.discounts.some((b) => b.id === 'BOOT20')));
+    assert.throws(() => w.usage({ days: 0 }), InputError);
+  });
+
+  test(`${name}: an imported store has no usage source`, async () => {
+    const w = await workspace();
+    w.useImport(SAMPLE_STORE, 'Imported');
+    assert.equal(w.usage({ days: 7 }).source, 'none');
+  });
+
+  test(`${name}: a draft reports every product it reaches, worst first, and what it stacks with`, async () => {
+    const w = await workspace();
+    const draft = { ...SAMPLE_STORE.discounts[0], id: 'TRY30', title: 'Try', bps: 3000, collections: ['footwear'], combinesWith: ['order', 'shipping'] as Discount['combinesWith'] };
+    const check = w.checkDiscount(draft);
+    const footwear = SAMPLE_STORE.variants.filter((v) => v.collections.includes('footwear') && v.cost !== null);
+    assert.equal(check.affected.length, footwear.length);
+    assert.ok(check.affected.every((a) => a.outcome.stack.includes('TRY30')));
+    const margins = check.affected.map((a) => (a.outcome.net - a.outcome.cost) / a.outcome.qty);
+    assert.deepEqual(margins, [...margins].sort((x, y) => x - y));
+    assert.equal(check.affected.filter((a) => a.state === 'leak').length, check.leaks.length);
+    assert.deepEqual(check.stacksWith.map((d) => d.id).sort(), ['FREESHIP', 'WELCOME15']);
   });
 }

@@ -134,6 +134,7 @@ function UsageTab() {
             rows={usage.discounts.slice(0, 6).map((d) => ({
               id: d.id, label: d.id, value: d.uses, display: String(d.uses), detail: d.title, href: `#discounts/${encodeURIComponent(d.id)}`,
             }))}
+            plainDetail
           />
         </ChartCard>
         <ChartCard title="Where you lost money" subtitle="Orders that sold below cost, by product and the discounts used">

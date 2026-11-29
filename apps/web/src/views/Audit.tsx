@@ -43,7 +43,7 @@ export function Audit() {
 
   return (
     <Page
-      title={counts.leak ? plural(counts.leak, { one: '{n} product sells below cost', other: '{n} products sell below cost' }) : 'Nothing sells below cost'}
+      title={counts.leak ? plural(counts.leak, { one: '{n} product can sell below cost', other: '{n} products can sell below cost' }) : 'Nothing sells below cost'}
       lead={plural(variants.length, {
         one: '{n} product checked against the discount stacks your settings allow.',
         other: '{n} products checked against the discount stacks your settings allow.',

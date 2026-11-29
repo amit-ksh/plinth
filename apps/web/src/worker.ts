@@ -10,11 +10,11 @@ import { METHODS, type Method, type Reply, type Request } from './protocol.ts';
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const open = (uri?: string) => openWasm({ wasm: new URL(wasmUrl, self.location.href), uri });
 
-async function connect(): Promise<Persistence> {
+async function connect(params: URLSearchParams): Promise<Persistence> {
   const scratch = await open();
   const inMemory = async (saved: Saved) => createSlots([await open(), await open()], scratch, saved);
 
-  if (new URLSearchParams(self.location.search).has('demo')) return inMemory('memory');
+  if (params.has('demo')) return inMemory('memory');
   if (!navigator.storage?.getDirectory) return inMemory('unavailable');
 
   // On a reload the previous worker can hold the lock for a moment.
@@ -34,11 +34,22 @@ async function connect(): Promise<Persistence> {
   }
 }
 
-const ready = connect().then((persistence) => new Workspace(persistence, Date.now, demoStore, DEMO_REACH));
+// The page sends its query string first: a worker's own location is its script, not the page.
+let start!: (search: string) => void;
+const ready = new Promise<string>((resolve) => (start = resolve)).then(async (search) => {
+  const params = new URLSearchParams(search);
+  const persistence = await connect(params);
+  // `?seed=test` starts from the small test store the end-to-end checks are written against.
+  return params.get('seed') === 'test' ? new Workspace(persistence) : new Workspace(persistence, Date.now, demoStore, DEMO_REACH);
+});
 // Reported on the first call instead of as an unhandled rejection.
 ready.catch(() => {});
 
-self.onmessage = async ({ data }: MessageEvent<Request>) => {
+self.onmessage = async ({ data }: MessageEvent<Request | { init: string }>) => {
+  if ('init' in data) {
+    start(data.init);
+    return;
+  }
   let reply: Reply;
   try {
     if (!METHODS.includes(data.method)) throw new Error(`Unknown method ${data.method}`);

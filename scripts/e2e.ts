@@ -22,7 +22,7 @@ const { server, url: site } = process.env.E2E_URL
   ? { server: null, url: process.env.E2E_URL }
   : await serve(join(root, 'apps/web/dist'));
 // The app lives under /app/; the landing page is at the site root.
-const url = new URL('app/', site).href;
+const url = new URL('app/?seed=test', site).href;
 const profile = mkdtempSync(join(tmpdir(), 'plinth-e2e-'));
 
 const failures: string[] = [];
@@ -102,10 +102,12 @@ try {
   await page.goto(url);
 
   await step('opens on the prompt, with the sample audited', async () => {
-    await heading('2 products sell below cost');
-    await page.locator('.ranked-row', { hasText: 'Winter jacket' }).filter({ hasText: '$5.00' }).waitFor();
-    await page.locator('.ranked-row', { hasText: 'Leather boots' }).filter({ hasText: '$2.00' }).waitFor();
-    await page.locator('.stat', { hasText: 'Worst loss on one order' }).filter({ hasText: '$5.00' }).waitFor();
+    await heading('2 products can sell below cost');
+    await page.locator('.fix-list a', { hasText: 'Winter jacket' }).filter({ hasText: '$5.00' }).waitFor();
+    await page.locator('.fix-list a', { hasText: 'Leather boots' }).filter({ hasText: '$2.00' }).waitFor();
+    await page.locator('.answer', { hasText: 'Losing money today' }).filter({ hasText: '2' }).waitFor();
+    // The sample has a simulated order history, so the dashboard shows what discounts gave away.
+    await page.locator('.answer', { hasText: 'Given in discounts' }).waitFor();
     await page.locator('.columns svg').waitFor();
   });
 
@@ -127,7 +129,7 @@ try {
 
   await step('a harmless promotion says so', async () => {
     await checkPromotion('TINY: 1% off accessories');
-    await heading('No leak found with this promotion');
+    await heading('Nothing sells below cost with this promotion');
   });
 
   await step('what was understood can be corrected', async () => {
@@ -149,7 +151,7 @@ try {
 
   await step('audit lists the biggest loss first', async () => {
     await go('audit');
-    await heading('2 products sell below cost');
+    await heading('2 products can sell below cost');
     assert.match((await page.locator('.rows .row').first().textContent())!, /Winter jacket.*Loses \$5\.00/);
   });
 
@@ -178,8 +180,11 @@ try {
   });
 
   await step('another fix can be previewed', async () => {
-    await page.getByText(/Show \d+ other fix/).click();
-    await page.locator('.disclosure button.row').first().click();
+    await page.locator('#all-fixes').click();
+    const sheet = page.locator('dialog.sheet[open]');
+    await sheet.locator('.fix-option.recommended').waitFor();
+    await sheet.locator('.fix-option').nth(1).getByRole('button', { name: 'Preview' }).click();
+    assert.equal(await page.locator('dialog.sheet[open]').count(), 0, 'the sheet closes to show the preview');
     await heading('After the fix, at worst');
     await button('End preview');
   });
@@ -194,9 +199,9 @@ try {
     await button('I made this change');
     await toast('Marked as made');
     await go('audit');
-    await heading('1 product sells below cost');
+    await heading('1 product can sell below cost');
     await button('Undo');
-    await heading('2 products sell below cost');
+    await heading('2 products can sell below cost');
   });
 
   await step('a missing cost is refused, then saved', async () => {
@@ -207,7 +212,7 @@ try {
     await page.getByLabel('Cost per item').fill('10');
     await button('Save cost');
     await toast('Cost saved');
-    await page.getByText('No leak found', { exact: true }).waitFor();
+    await page.getByText('Above cost', { exact: true }).waitFor();
   });
 
   await step('a price below cost gets a fix too', async () => {
@@ -223,7 +228,7 @@ try {
 
   await step('saved changes survive a reload', async () => {
     await page.reload();
-    await page.getByText('No leak found', { exact: true }).waitFor();
+    await page.getByText('Above cost', { exact: true }).waitFor();
   });
 
   await step('a second tab says it is not saving', async () => {
@@ -239,7 +244,7 @@ try {
     page = context.pages()[0] ?? (await context.newPage());
     page.setDefaultTimeout(15_000);
     await page.goto(`${url}#product/gift-box`);
-    await page.getByText('No leak found', { exact: true }).waitFor();
+    await page.getByText('Above cost', { exact: true }).waitFor();
   });
 
   await step('search filters as you type, keeps focus, and recovers from no match', async () => {
@@ -313,7 +318,7 @@ try {
     await heading(/This would sell \d+ products? below cost/);
     await button('Save anyway');
     await toast('BFCM40 saved');
-    await go('calendar');
+    await go('calendar/schedule');
     await heading('Calendar');
     await page.locator('.stretch.leak', { hasText: 'BFCM40' }).first().waitFor();
     const quiet = page.locator('.stretch').first();
@@ -372,13 +377,13 @@ try {
     await toast(/Paused \d+ live discounts/);
     await page.getByText(/discounts paused/).waitFor();
     await go('home');
-    await heading('No leak found in this audit');
+    await heading('Every product sells above cost');
     await go('discounts');
     await shot('paused');
     await button('Resume all');
     await toast(/Resumed \d+/);
     await go('home');
-    await heading('2 products sell below cost');
+    await heading('2 products can sell below cost');
   });
 
   await step('unique codes download for a code discount', async () => {
@@ -402,7 +407,7 @@ try {
     await button('Save settings');
     await toast('Settings saved');
     await go('audit');
-    await heading('1 product sells below cost');
+    await heading('1 product can sell below cost');
     await go('settings');
     await page.getByLabel('What free shipping costs you').fill('8');
     await button('Save settings');
@@ -442,7 +447,7 @@ try {
     await button('Review import');
     await heading('Ready to import 2 products and 3 discounts');
     await button('Replace and audit');
-    await heading('1 product sells below cost');
+    await heading('1 product can sell below cost');
     await page.locator('.store-card', { hasText: 'My store' }).waitFor();
   });
 
@@ -451,7 +456,7 @@ try {
     await page.getByText('Restore a backup').click();
     await page.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
     await toast('Backup restored');
-    await heading('2 products sell below cost');
+    await heading('2 products can sell below cost');
   });
 
   await step('a Shopify connection hands its store to Import, which audits it', async () => {
@@ -466,7 +471,7 @@ try {
     await page.getByText(/Buy X Get Y/).waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('plinth-shopify')), null);
     await button('Replace and audit');
-    await heading('2 products sell below cost');
+    await heading('2 products can sell below cost');
     await page.locator('.store-card', { hasText: 'plinth-test' }).waitFor();
   });
 
@@ -506,7 +511,7 @@ try {
     await heading('Ready to import 500 products and 15 discounts');
     let start = Date.now();
     await button('Replace and audit');
-    await page.getByRole('heading', { name: /products sell below cost/ }).waitFor({ timeout: 30_000 });
+    await page.getByRole('heading', { name: /products can sell below cost/ }).waitFor({ timeout: 30_000 });
     const auditMs = Date.now() - start;
     start = Date.now();
     await page.locator('main .rows a.row').first().click();
@@ -526,7 +531,7 @@ try {
     await button('Load sample store');
     await toast('Sample store loaded');
     await go('home');
-    await page.locator('.ranked-row', { hasText: 'Winter jacket' }).first().waitFor();
+    await page.locator('.fix-list a', { hasText: 'Winter jacket' }).first().waitFor();
     await button('Dismiss message');
   });
 
@@ -541,7 +546,7 @@ try {
   await step('keyboard reaches everything with a visible focus ring', async () => {
     await page.goto(`${url}#home`);
     await page.reload();
-    await page.locator('.ranked-row').first().waitFor();
+    await page.locator('.fix-list a').first().waitFor();
     const seen: string[] = [];
     const bare: string[] = [];
     for (let i = 0; i < 48; i++) {
@@ -619,6 +624,46 @@ try {
     await page.getByRole('link', { name: 'Discounts', exact: true }).click();
     await heading('Discounts');
     await page.getByRole('button', { name: 'Open menu' }).waitFor();
+  });
+
+  await step('the demo store answers first, with pictures, usage and a live impact panel', async () => {
+    const demo = await context.newPage();
+    await demo.setViewportSize({ width: 1440, height: 900 });
+    await demo.goto(new URL('app/?demo', site).href);
+    await demo.getByRole('heading', { level: 1, name: /\d+ products can sell below cost/ }).waitFor();
+    assert.equal(await demo.locator('.answer').count(), 4);
+    await demo.locator('.answer', { hasText: 'Coming up' }).filter({ hasText: 'BFCM30' }).waitFor();
+    const picture = demo.locator('.fix-list img.thumb').first();
+    await picture.waitFor();
+    assert.ok(await picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), 'demo pictures load');
+
+    await demo.evaluate(() => (location.hash = 'calendar/usage'));
+    await demo.getByText('Demo data: a simulated order history').waitFor();
+    const orders = async () => Number((await demo.locator('.stat', { hasText: 'Orders with a discount' }).locator('.stat-value').textContent())!.replace(/\D/g, ''));
+    const month = await orders();
+    await demo.getByRole('button', { name: 'Last 7 days' }).click();
+    await demo.waitForFunction((n) => {
+      const v = document.querySelector('.stat .stat-value');
+      return v && Number(v.textContent!.replace(/\D/g, '')) < n;
+    }, month);
+    await demo.getByLabel('Discount', { exact: true }).selectOption('STAFF30');
+    await demo.locator('tbody tr', { hasText: 'STAFF30' }).first().waitFor();
+    await demo.getByRole('button', { name: 'Clear filters' }).click();
+    await demo.getByRole('link', { name: 'Next six weeks' }).click();
+    await demo.locator('.stretch', { hasText: 'BFCM30' }).first().waitFor();
+
+    await demo.evaluate(() => (location.hash = 'discounts/:new'));
+    await demo.getByRole('button', { name: /^Start from scratch/ }).click();
+    await demo.getByLabel('Percentage', { exact: true }).fill('25');
+    await demo.getByLabel('Applies to').selectOption({ label: 'Outerwear' });
+    await demo.getByLabel('Order discounts').check();
+    const impact = demo.locator('.impact');
+    await impact.getByText(/Sells \d+ products? below cost/).waitFor();
+    await impact.locator('.stack-chip', { hasText: 'STAFF30' }).waitFor();
+    await demo.getByLabel('Percentage', { exact: true }).fill('5');
+    await demo.getByLabel('Order discounts').uncheck();
+    await impact.getByText('Every product stays above cost').waitFor();
+    await demo.close();
   });
 
   await step('the landing page renders, links to the app, and moves only when motion is allowed', async () => {
