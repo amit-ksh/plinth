@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Plinth uses Relate</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+  :root { --ink:#0F231C; --panel:#16342A; --line:#2B5243; --cream:#F4F1E8; --muted:#A9C3B7; --sage:#7FC4A0; --loss:#F0857C; --amber:#E9B65C; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1600px; height: 900px; overflow: hidden; background: var(--ink); color: var(--cream); font-family: Inter, 'Segoe UI', Arial, sans-serif; }
+  .stage { position: relative; width: 1600px; height: 900px; padding: 36px 44px; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; }
+  h1 span { color: var(--sage); }
+  .sub { margin-top: 6px; font-size: 18px; color: var(--muted); }
+  .label { font-size: 13px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--sage); margin-bottom: 12px; }
+  .col { position: absolute; top: 132px; }
+  .sources { left: 44px; width: 250px; }
+  .box { padding: 14px 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 12px; }
+  .box b { display: block; font-size: 17px; }
+  .box small { display: block; margin-top: 3px; font-size: 14px; color: var(--muted); line-height: 1.35; }
+  .graph { left: 340px; width: 700px; height: 620px; padding: 18px 20px; border-radius: 18px; background: #12291F; border: 2px solid var(--sage); }
+  .graph .label { display: flex; justify-content: space-between; }
+  .graph .label em { font-style: normal; color: var(--muted); letter-spacing: 0; text-transform: none; font-weight: 500; }
+  .cypher { left: 1084px; width: 472px; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 10px; }
+  .step .n { width: 26px; height: 26px; border-radius: 50%; background: var(--sage); color: var(--ink); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+  .step b { font-size: 16px; }
+  .step code { display: block; margin-top: 4px; font: 500 12.5px/1.45 'JetBrains Mono', Consolas, monospace; color: var(--amber); white-space: pre-wrap; }
+  .step small { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+  .powers { position: absolute; left: 1084px; top: 640px; width: 472px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { padding: 9px 12px; border-radius: 10px; background: #1E4436; font-size: 14.5px; font-weight: 500; }
+  .runtimes { position: absolute; left: 44px; top: 762px; width: 1512px; display: grid; grid-template-columns: 250px 1fr 1fr 1fr; gap: 14px; align-items: stretch; }
+  .runtimes .label { align-self: center; margin: 0; }
+  .rt { padding: 12px 16px; border-radius: 12px; border: 1px dashed var(--sage); }
+  .rt b { font-size: 16px; }
+  .rt small { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); }
+  svg text { font-family: Inter, 'Segoe UI', Arial, sans-serif; }
+  .arrow { position: absolute; }
+
+  /* Staging: each part arrives in the order the data flows. */
+  @keyframes in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes draw { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
+  @keyframes glow { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  .a { animation: in .6s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d); }
+  .e { stroke-dasharray: 400; animation: draw .9s ease-out both; animation-delay: var(--d); }
+  .pulse { animation: in .6s both, glow 1.6s 1 ease-in-out; animation-delay: var(--d), calc(var(--d) + .6s); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <h1>How Plinth uses <span>Relate</span>: discount stacking is a graph problem</h1>
+  <p class="sub">A stack is possible only when every pair of its discounts can combine, so every stack is a fully connected group in the graph.</p>
+
+  <div class="col sources">
+    <p class="label a" style="--d:.2s">1 · Load the store</p>
+    <div class="box a" style="--d:.4s"><b>Shopify Admin API</b><small>products, costs, collections, discounts, combination settings</small></div>
+    <div class="box a" style="--d:.6s"><b>CSV import</b><small>products with costs, and discounts</small></div>
+    <div class="box a" style="--d:.8s"><b>Demo store</b><small>50 products, 18 discounts</small></div>
+    <div class="box a" style="--d:1.0s; border-color:#E9B65C"><b>Costs stay on the device</b><small>the graph lives in the merchant’s browser</small></div>
+  </div>
+
+  <svg class="arrow a" style="--d:1.2s; left:300px; top:330px" width="40" height="30" viewBox="0 0 40 30"><path d="M2 15H32M22 5l10 10-10 10" fill="none" stroke="#7FC4A0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+
+  <div class="col graph a" style="--d:1.3s">
+    <p class="label">2 · Embedded Relate graph <em>Cypher, nodes and relationships</em></p>
+    <svg width="660" height="560" viewBox="0 0 660 560">
+      <!-- The model -->
+      <g>
+        <line class="e" style="--d:1.9s" x1="110" y1="70" x2="330" y2="70" stroke="#3E6B59" stroke-width="2.5"/>
+        <line class="e" style="--d:2.1s" x1="110" y1="190" x2="110" y2="90" stroke="#3E6B59" stroke-width="2.5"/>
+        <line class="e" style="--d:2.2s" x1="130" y1="185" x2="320" y2="85" stroke="#3E6B59" stroke-width="2.5"/>
+        <line class="e" style="--d:2.4s" x1="160" y1="205" x2="320" y2="205" stroke="#3E6B59" stroke-width="2.5"/>
+        <line class="e" style="--d:2.6s" x1="130" y1="225" x2="320" y2="300" stroke="#3E6B59" stroke-width="2.5"/>
+      </g>
+      <g class="a" style="--d:1.6s">
+        <rect x="40" y="48" width="140" height="44" rx="22" fill="#1E4436" stroke="#7FC4A0"/><text x="110" y="76" text-anchor="middle" font-size="16" font-weight="600" fill="#F4F1E8">Variant</text>
+        <rect x="330" y="48" width="150" height="44" rx="22" fill="#1E4436" stroke="#7FC4A0"/><text x="405" y="76" text-anchor="middle" font-size="16" font-weight="600" fill="#F4F1E8">Collection</text>
+        <rect x="40" y="183" width="140" height="44" rx="22" fill="#3A2522" stroke="#F0857C"/><text x="110" y="211" text-anchor="middle" font-size="16" font-weight="600" fill="#F4F1E8">Discount</text>
+        <rect x="320" y="183" width="120" height="44" rx="22" fill="#1E4436" stroke="#7FC4A0"/><text x="380" y="211" text-anchor="middle" font-size="16" font-weight="600" fill="#F4F1E8">Class</text>
+        <rect x="320" y="282" width="120" height="44" rx="22" fill="#1E4436" stroke="#7FC4A0"/><text x="380" y="310" text-anchor="middle" font-size="16" font-weight="600" fill="#F4F1E8">Tag</text>
+      </g>
+      <g font-size="12.5" font-family="JetBrains Mono, Consolas, monospace" fill="#A9C3B7">
+        <text class="a" style="--d:2.0s" x="220" y="62">IN</text>
+        <text class="a" style="--d:2.2s" x="14" y="146">APPLIES_TO</text>
+        <text class="a" style="--d:2.3s" x="200" y="124">APPLIES_TO</text>
+        <text class="a" style="--d:2.5s" x="212" y="198">ALLOWS</text>
+        <text class="a" style="--d:2.7s" x="296" y="346">HAS_TAG · ACCEPTS_TAG</text>
+      </g>
+      <!-- Derived edge: the rules Shopify applies, written once into the graph -->
+      <g class="a" style="--d:3.2s">
+        <path d="M60 228 C 0 300, 200 300, 150 228" fill="none" stroke="#F0857C" stroke-width="3"/>
+        <text x="20" y="362" font-size="13" font-family="JetBrains Mono, Consolas, monospace" fill="#F0857C">COMBINES_WITH {rule}</text>
+        <text x="20" y="382" font-size="13" fill="#A9C3B7">derived in Cypher: both sides allow the other’s class,</text>
+        <text x="20" y="400" font-size="13" fill="#A9C3B7">dates overlap, and product pairs share an accepted tag</text>
+      </g>
+      <!-- A clique: one losing stack from the demo store -->
+      <g class="a" style="--d:6.6s">
+        <rect x="470" y="150" width="176" height="236" rx="14" fill="#0F231C" stroke="#2B5243"/>
+        <text x="558" y="172" text-anchor="middle" font-size="12.5" font-weight="600" fill="#A9C3B7" letter-spacing="1">A STACK = A CLIQUE</text>
+      </g>
+      <g>
+        <line class="e" style="--d:7.0s" x1="558" y1="210" x2="502" y2="300" stroke="#F0857C" stroke-width="4"/>
+        <line class="e" style="--d:7.2s" x1="558" y1="210" x2="614" y2="300" stroke="#F0857C" stroke-width="4"/>
+        <line class="e" style="--d:7.4s" x1="502" y1="300" x2="614" y2="300" stroke="#F0857C" stroke-width="4"/>
+      </g>
+      <g class="a" style="--d:6.8s" font-size="13" font-weight="700" fill="#F4F1E8" text-anchor="middle">
+        <circle cx="558" cy="210" r="11" fill="#F0857C"/><text x="558" y="196">BFCM30</text>
+        <circle cx="502" cy="300" r="11" fill="#F0857C"/><text x="508" y="328">STAFF30</text>
+        <circle cx="614" cy="300" r="11" fill="#F0857C"/><text x="608" y="328">FREESHIP</text>
+      </g>
+      <g class="pulse" style="--d:7.9s">
+        <text x="558" y="352" text-anchor="middle" font-size="13" fill="#F4F1E8">Ski shell jacket</text>
+        <text x="558" y="372" text-anchor="middle" font-size="15" font-weight="700" fill="#F0857C">loses $67.29</text>
+      </g>
+      <!-- Scope, as a path query -->
+      <g class="a" style="--d:4.4s">
+        <rect x="20" y="430" width="626" height="112" rx="12" fill="#0F231C" stroke="#2B5243"/>
+        <text x="40" y="458" font-size="13" font-weight="600" fill="#7FC4A0" letter-spacing="1">WHICH DISCOUNTS REACH A PRODUCT, IN ONE PATTERN</text>
+        <text x="40" y="488" font-size="14" font-family="JetBrains Mono, Consolas, monospace" fill="#E9B65C">MATCH (v:Variant)-[:IN*0..1]-&gt;()&lt;-[:APPLIES_TO]-(d:Discount)</text>
+        <text x="40" y="516" font-size="13.5" fill="#A9C3B7">directly, or through a collection. Products with the same set of reachable</text>
+        <text x="40" y="534" font-size="13.5" fill="#A9C3B7">discounts share one search, so 50 products need only a handful.</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="col cypher">
+    <p class="label a" style="--d:4.0s">3 · Every audit, in Cypher</p>
+    <div class="step a" style="--d:4.2s"><span class="n">1</span><div><b>Derive pairs</b><small>one <code style="display:inline">COMBINES_WITH</code> edge per pair that can stack, with the reason on the edge</small></div></div>
+    <div class="step a" style="--d:5.0s"><span class="n">2</span><div><b>Grow cliques</b><code>MATCH (:Discount {id: m})-[c:COMBINES_WITH]-&gt;(next)
+WITH next, count(c) AS linked
+WHERE linked = size(members)</code><small>add a discount only if it links to every member</small></div></div>
+    <div class="step a" style="--d:6.0s"><span class="n">3</span><div><b>Price each stack</b><small>exact integer money outside Cypher: the lowest margin per product</small></div></div>
+    <div class="step a" style="--d:8.4s"><span class="n">4</span><div><b>Explain and fix</b><small>the edges in a losing stack say why; cutting one edge, previewed on a scratch graph, is a fix</small></div></div>
+  </div>
+
+  <div class="powers">
+    <span class="chip a" style="--d:9.2s">Dashboard and margin leaks</span>
+    <span class="chip a" style="--d:9.4s">Ranked fixes with preview</span>
+    <span class="chip a" style="--d:9.6s">Live impact and leak guard</span>
+    <span class="chip a" style="--d:9.8s">Six-week calendar</span>
+    <span class="chip a" style="--d:10.0s">Usage and losses</span>
+    <span class="chip a" style="--d:10.2s">AI agents over MCP</span>
+  </div>
+
+  <div class="runtimes">
+    <p class="label a" style="--d:10.8s">One graph, three runtimes</p>
+    <div class="rt a" style="--d:11.0s"><b>Relate WASM in a web worker</b><small>the app; saved in OPFS, two save slots</small></div>
+    <div class="rt a" style="--d:11.3s"><b>Native Relate in Node</b><small>local MCP server and the test suites</small></div>
+    <div class="rt a" style="--d:11.6s"><b>Directory store on disk</b><small>the committed demo store, readable by agents</small></div>
+  </div>
+</div>
+</body>
+</html>

@@ -88,6 +88,8 @@ The relationships that matter are which discounts reach which products, and whic
 
 ## How it uses Relate
 
+![How Plinth uses Relate: the store loads into an embedded graph, Cypher derives COMBINES_WITH edges and grows cliques, and the same graph runs in the browser, in Node and on disk](docs/architecture.gif)
+
 - **Mode:** directory for the committed store and the MCP server. The browser uses Relate WASM with OPFS.
 - **Why this mode:** a directory lets agents read while something else writes. On Windows a single `.rl` file could not be read by a second process during writes. OPFS keeps a merchant's costs on their own device.
 - **What the graph models:**

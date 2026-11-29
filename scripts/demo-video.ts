@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { chromium, type Locator, type Page } from 'playwright-core';
@@ -25,13 +26,14 @@ const VOICE = flag('--voice') ?? process.env.ELEVENLABS_VOICE ?? 'JBFqnCBsd6RMkj
 
 const SCENES = [
   { id: 'intro', text: 'Every discount in a Shopify store looks fine on its own. Together, they can sell a product below cost. This is Plinth.' },
-  { id: 'dashboard', text: 'Plinth checks every stack of discounts that can apply at the same time. On this demo store, thirteen products lose money today, and the Black Friday sale starting Friday adds twenty-three more.' },
-  { id: 'receipt', text: 'Here is the biggest loss. Three discounts stack, and the ski jacket sells sixty-seven dollars below cost. Each pair that can combine is an edge in a Relate graph. A stack is only possible when every pair connects, so Plinth searches the graph for fully connected groups.' },
-  { id: 'fixes', text: 'Every fix is listed, recommended first: what it changes, what else it breaks, and how many other products it fixes. Preview shows the result before anything changes.' },
+  { id: 'dashboard', text: 'Plinth checks every stack of discounts that can apply at the same time. On this demo store, thirteen products lose money today, and Friday’s Black Friday sale adds twenty-three more.' },
+  { id: 'receipt', text: 'Here is the biggest loss. Three discounts stack, and the ski jacket sells sixty-seven dollars below cost. Plinth shows why each pair can combine, and the exact Relate query behind it.' },
+  { id: 'relate', text: 'Relate is the core. Products, collections and discounts load into an embedded Relate graph, and Cypher derives a combines-with edge for every pair that can stack, with the reason on the edge. Every stack is a fully connected group, so a second query grows those cliques from the discounts that reach each product. The same graph runs as WebAssembly in your browser, natively for agents, and on disk.' },
+  { id: 'fixes', text: 'Every fix is ranked: what it changes, what it breaks, and how many other products it fixes, with a preview before anything changes.' },
   { id: 'impact', text: 'Creating a discount shows its impact as you type. Twenty-five percent on outerwear, allowed to combine with order codes, already sells eight jackets below cost.' },
-  { id: 'usage', text: 'The usage view shows which codes customers use, and where money was actually lost, here on simulated demo orders.' },
+  { id: 'usage', text: 'Usage shows which codes are used, and where money was lost.' },
   { id: 'agent', text: 'Your AI agent can use Plinth too. Turn on the link, and one command adds it to Claude Code or Codex. Questions are answered in your open Plinth tab, so costs never leave your browser, and a fix is applied only after you say yes.' },
-  { id: 'close', text: 'Connect a real Shopify store, and every change is checked before it reaches Shopify. The math matches a real Shopify checkout on thirteen of thirteen carts. Plinth. Check your next sale before your customers do.' },
+  { id: 'close', text: 'Connect a real Shopify store, and every change is checked before it reaches Shopify. The math matches a real Shopify checkout on thirteen of thirteen carts. Plinth: check your next sale before your customers do.' },
 ] as const;
 
 /** Narration for each scene: an ElevenLabs mp3 and its length, or an estimate when there is no key. */
@@ -90,7 +92,7 @@ async function cursor() {
     if (document.getElementById('demo-cursor')) return;
     const el = document.createElement('div');
     el.id = 'demo-cursor';
-    el.style.cssText = 'position:fixed;left:800px;top:450px;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(16,38,30,.85);box-shadow:0 0 0 4px rgba(207,227,214,.9);z-index:2147483647;pointer-events:none;transition:left .7s cubic-bezier(.3,.7,.2,1),top .7s cubic-bezier(.3,.7,.2,1),transform .15s';
+    el.style.cssText = 'position:fixed;left:800px;top:450px;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(16,38,30,.85);box-shadow:0 0 0 4px rgba(207,227,214,.9);z-index:2147483647;pointer-events:none;transition:left .45s cubic-bezier(.3,.7,.2,1),top .45s cubic-bezier(.3,.7,.2,1),transform .15s';
     document.body.appendChild(el);
   });
 }
@@ -103,7 +105,7 @@ async function point(target: Locator) {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
   }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(520);
 }
 async function click(target: Locator) {
   await point(target);
@@ -175,11 +177,22 @@ await scene('receipt', async () => {
   await page.waitForTimeout(1500);
   await point(page.locator('.receipt'));
   await click(page.getByText('Why can these be used together?'));
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(900);
+  await click(page.getByText('Show the Relate query'));
+  await page.locator('details[open] pre').last().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1200);
+});
+
+await scene('relate', async () => {
+  // The architecture animation, played in the same tab so the recording is one take.
+  await page.goto(pathToFileURL(resolve(import.meta.dirname, '../docs/architecture/architecture.html')).href);
+  await page.evaluate(() => document.fonts.ready);
 });
 
 await scene('fixes', async () => {
-  await go('product/merino-crew');
+  await page.goto(`${BASE}/app/?demo#product/merino-crew`);
+  await page.locator('main h1').first().waitFor();
+  await cursor();
   await page.locator('#all-fixes').waitFor();
   await page.locator('.fix-card').scrollIntoViewIfNeeded();
   await click(page.locator('#all-fixes'));
@@ -195,10 +208,10 @@ await scene('impact', async () => {
   await click(page.getByRole('button', { name: /^Start from scratch/ }));
   const code = page.getByLabel('Code', { exact: true });
   await click(code);
-  await code.pressSequentially('WINTER25', { delay: 70 });
+  await code.pressSequentially('WINTER25', { delay: 40 });
   const pct = page.getByLabel('Percentage', { exact: true });
   await click(pct);
-  await pct.pressSequentially('25', { delay: 90 });
+  await pct.pressSequentially('25', { delay: 60 });
   await point(page.getByLabel('Applies to'));
   await page.getByLabel('Applies to').selectOption({ label: 'Outerwear' });
   await click(page.getByLabel('Order discounts'));
