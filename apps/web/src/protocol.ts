@@ -6,7 +6,7 @@ export const METHODS = [
   'saveSettings', 'addToChecklist', 'removeFromChecklist', 'completeChecklistItem', 'readCsv', 'useImport',
   'resetSample', 'undo', 'backup', 'restore', 'report',
   'checkDiscount', 'rollbackPlan', 'rollback', 'calendar', 'refreshFromShopify',
-  'saveGuardrails', 'pausePlan', 'pauseAll', 'batchPlan', 'rollbackBatch',
+  'saveGuardrails', 'pausePlan', 'pauseAll', 'batchPlan', 'rollbackBatch', 'usage',
 ] as const satisfies readonly (keyof Workspace)[];
 
 export type Method = (typeof METHODS)[number];

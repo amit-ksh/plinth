@@ -2,6 +2,7 @@ import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { createSlots } from '../../../packages/core/src/slots.ts';
 import type { Driver } from '../../../packages/core/src/types.ts';
 import { InputError } from '../../../packages/core/src/validate.ts';
+import { DEMO_REACH, demoStore } from '../../../packages/core/src/demo.ts';
 import { openWasm } from '../../../packages/core/src/wasm.ts';
 import { Workspace, type Persistence, type Saved } from '../../../packages/core/src/workspace.ts';
 import { METHODS, type Method, type Reply, type Request } from './protocol.ts';
@@ -33,7 +34,7 @@ async function connect(): Promise<Persistence> {
   }
 }
 
-const ready = connect().then((persistence) => new Workspace(persistence));
+const ready = connect().then((persistence) => new Workspace(persistence, Date.now, demoStore, DEMO_REACH));
 // Reported on the first call instead of as an unhandled rejection.
 ready.catch(() => {});
 

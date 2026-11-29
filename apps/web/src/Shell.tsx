@@ -32,14 +32,14 @@ const SAVED = {
   'read-only': 'Read only',
 } as const;
 
-/** A plinth: the stepped base a column stands on, the floor a price should never go under. */
+/** A P standing on a plinth: the stepped base a price should never go under. */
 function Mark() {
   return (
     <span className="mark" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-        <rect x="7" y="2.5" width="6" height="7" rx="1" />
-        <rect x="4.5" y="10.5" width="11" height="2.75" rx="1" />
-        <rect x="2.5" y="14.250" width="15" height="3.250" rx="1" />
+        <path d="M6 2h5.5a4.25 4.25 0 0 1 0 8.5H9V12H6Z M9 4.75v3h2.5a1.5 1.5 0 0 0 0-3Z" fillRule="evenodd" />
+        <rect x="4.25" y="13" width="11.5" height="2.25" rx=".9" />
+        <rect x="2.25" y="16" width="15.5" height="2.25" rx=".9" />
       </svg>
     </span>
   );
