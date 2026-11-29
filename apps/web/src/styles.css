@@ -648,3 +648,9 @@ pre { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); 
   .command { flex-direction: column; }
   .command .btn { align-self: start; }
 }
+.link-state { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font-size: var(--text-caption); font-weight: 500; }
+.link-state .swatch { width: 8px; height: 8px; border-radius: 50%; background: var(--chart-unknown); }
+.link-state.online { color: var(--color-accent-text); }
+.link-state.online .swatch { background: var(--chart-clear); }
+.link-state.connecting .swatch, .link-state.offline .swatch { background: var(--chart-thin); }
+.connect-steps .card[aria-disabled] .filters { opacity: 0.6; }

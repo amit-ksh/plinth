@@ -163,6 +163,23 @@ export function runAppSuite(name: string, open: () => Promise<Driver>): void {
     assert.throws(() => w.setCosts([{ id: missing[0], cost: -5 }]));
   });
 
+  test(`${name}: the agent tools answer from the audit and apply a fix only with a yes`, async () => {
+    const w = await workspace();
+    const audit = JSON.parse(w.agentTool('audit_store', { limit: 5 }).text);
+    assert.equal(audit.leaks[0].id, 'jacket');
+    const explained = JSON.parse(w.agentTool('explain_leak', { product: 'jacket' }).text);
+    const fixId = explained.fixes[0].fixId;
+    const refused = w.agentTool('apply_fix', { product: 'jacket', fixId });
+    assert.ok(refused.isError && !refused.changed);
+    assert.equal(w.snapshot().audit.counts.leak, 2, 'nothing changed without a yes');
+    const applied = w.agentTool('apply_fix', { product: 'jacket', fixId, confirmed: true });
+    assert.ok(!applied.isError && applied.changed);
+    assert.equal(JSON.parse(applied.text).stateAfter, 'clear_in_model');
+    assert.equal(w.snapshot().app.history.length, 1);
+    assert.ok(w.agentTool('nope', {}).isError);
+    assert.ok(w.agentTool('check_variant', { search: 'x'.repeat(500) }).isError);
+  });
+
   test(`${name}: checking a promotion never writes`, async () => {
     const w = await workspace();
     const before = w.backup();

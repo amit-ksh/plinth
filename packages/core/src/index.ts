@@ -18,3 +18,4 @@ export { TEMPLATES, freeCode, type Template } from './templates.ts';
 export { discountMutation, discountMutations, writeDiscount, acceptsTagsOf, needsRecreate, generateCodes, addRedeemCodes, MAX_BULK_CODES, type WriteKind } from './shopify-write.ts';
 export { demoStore, DEMO_IMAGES } from './demo.ts';
 export { simulateOrders, summarizeUsage, USAGE_RANGES, type Usage, type UsageFilter } from './usage.ts';
+export { AGENT_INSTRUCTIONS, AGENT_TOOLS, runAgentTool, type AgentResult, type AgentTool } from './agent-tools.ts';

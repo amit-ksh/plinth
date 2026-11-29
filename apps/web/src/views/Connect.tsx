@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../context.ts';
 import { call, explainError } from '../engine.ts';
 import { agentFolder, IS_DESKTOP, useAgentStatus } from '../desktop.ts';
+import { AGENT_LINK, agentLink, useAgentLink, type LinkState } from '../agentLink.ts';
 import { Disclosure, download, Filters, Icon, Page } from '../ui.tsx';
 
 type Agent = 'claude' | 'codex';
@@ -236,7 +237,122 @@ function BrowserAgent() {
   );
 }
 
+type Client = 'claude' | 'codex' | 'app';
+
+/** The hosted link: one command for the agent, nothing to install. This tab answers the questions. */
+function HostedAgent() {
+  const link = useAgentLink();
+  const [client, setClient] = useState<Client>('claude');
+  const on = link.state !== 'off';
+  const url = link.link ? agentLink.url(link.link) : '';
+  const STATUS: Record<LinkState, string> = {
+    off: 'Off',
+    connecting: 'Connecting…',
+    online: 'On. Keep this tab open while you ask.',
+    offline: 'Reconnecting…',
+    taken: 'Another Plinth tab is answering this link.',
+  };
+
+  return (
+    <Page
+      title="Connect an AI agent"
+      lead="Ask Claude Code, Codex or the Claude app about your margin leaks. Nothing to install: turn on the link, then paste one command."
+    >
+      <ol className="rows connect-steps">
+        <li className="card">
+          <div className="card-head">
+            <h2>1. Turn on the agent link</h2>
+            <span className={`link-state ${link.state}`}><span className="swatch" aria-hidden="true" />{STATUS[link.state]}</span>
+          </div>
+          <p>Your agent’s questions come to this tab, and Plinth answers them here, so your costs stay in this browser.</p>
+          <div className="actions">
+            {on ? (
+              <button className="btn" onClick={() => agentLink.stop()}>Turn off</button>
+            ) : (
+              <button className="btn primary" onClick={() => agentLink.start()}>Turn on</button>
+            )}
+            {link.state === 'taken' && <button className="btn" onClick={() => agentLink.start()}>Use this tab</button>}
+          </div>
+        </li>
+
+        <li className="card" aria-disabled={!url || undefined}>
+          <h2>2. Add Plinth to your agent</h2>
+          <Filters
+            label="Agent"
+            value={client}
+            onChange={setClient}
+            options={[
+              { key: 'claude', label: 'Claude Code' },
+              { key: 'codex', label: 'Codex' },
+              { key: 'app', label: 'Claude app' },
+            ]}
+          />
+          {!url ? (
+            <p className="muted">Turn on the link first. Your command appears here.</p>
+          ) : client === 'claude' ? (
+            <>
+              <p>Paste this in a terminal:</p>
+              <Command text={`claude mcp add --transport http --scope user plinth ${url}`} label="Command for Claude Code" />
+            </>
+          ) : client === 'codex' ? (
+            <>
+              <p>Paste this in a terminal:</p>
+              <Command text={`codex mcp add plinth --url ${url}`} label="Command for Codex" />
+              <Disclosure summary="Or add it to the Codex config file">
+                <pre>{`# ~/.codex/config.toml\n[mcp_servers.plinth]\nurl = "${url}"`}</pre>
+              </Disclosure>
+            </>
+          ) : (
+            <>
+              <p>In the Claude app, open <strong>Settings → Connectors → Add custom connector</strong>. Name it Plinth and paste this URL:</p>
+              <Command text={url} label="Connector URL" />
+            </>
+          )}
+          {url && <p className="caption muted">This link is private to you: anyone with it can ask about your store while this tab is open. Answers pass through Plinth’s server and nothing is stored.</p>}
+        </li>
+
+        <li className="card">
+          <h2>3. Ask</h2>
+          <p>Start {client === 'codex' ? 'codex' : client === 'claude' ? 'claude' : 'a chat'} and ask in your own words, for example:</p>
+          <ul className="prompt-list">
+            {PROMPTS.map((p) => <li key={p}><Command text={p} label="Example question" /></li>)}
+          </ul>
+          <p className="caption muted">Before it changes anything, the agent shows you the fix and asks. For a store linked to Shopify, fixes land on your Checklist.</p>
+          {link.recent.length > 0 && (
+            <>
+              <h3>Recent questions</h3>
+              <ul className="facts">
+                {link.recent.map((r) => (
+                  <li key={r.at}>
+                    <span className="code">{r.tool}</span>
+                    <span className="caption muted">{new Date(r.at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}{r.ok ? '' : ', couldn’t answer'}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </li>
+      </ol>
+
+      <Disclosure summary="Get a new link">
+        <p>Commands with the old link stop working. Add Plinth to your agent again with the new one.</p>
+        <div className="actions"><button className="btn" onClick={() => agentLink.renew()}>Get a new link</button></div>
+      </Disclosure>
+      <Disclosure summary="What can the agent do?">
+        <ul className="facts">
+          <li>List the products that sell below cost, worst first.</li>
+          <li>Explain a loss: the arithmetic and why the discounts combine.</li>
+          <li>Suggest fixes and preview each one.</li>
+          <li>Check a promotion before you create it.</li>
+          <li>Apply a fix you agreed to. Undo it from History.</li>
+        </ul>
+      </Disclosure>
+    </Page>
+  );
+}
+
 export function Connect() {
   if (IS_DESKTOP) return <DesktopAgent />;
+  if (AGENT_LINK) return <HostedAgent />;
   return <BrowserAgent />;
 }

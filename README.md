@@ -113,26 +113,31 @@ Money is calculated with exact integers outside Cypher. All Cypher is in [querie
 
 ## Use it from an AI agent
 
-An MCP server gives Claude Code or Codex six tools: `audit_store`, `check_variant`, `explain_leak`, `simulate_settings`, `check_promotion` and `apply_fix`.
+Claude Code, Codex and the Claude app get six tools: `audit_store`, `check_variant`, `explain_leak`, `simulate_settings`, `check_promotion` and `apply_fix`. There is nothing to install.
 
-1. In the app, open **Connect an AI agent** and select **Download audit**. It saves `plinth-audit.json` to Downloads.
-2. Paste one command in a terminal. You need Node 22.16 or later, Git, and Claude Code or Codex.
+1. In the live app, open **Connect an AI agent** and select **Turn on**.
+2. Copy the one command it shows. It contains your private link:
 
 ```bash
-# macOS or Linux (use codex instead of claude for Codex)
-git clone https://github.com/amit-ksh/plinth.git ~/plinth && cd ~/plinth && npm install && npm run agent -- claude
+claude mcp add --transport http --scope user plinth https://plinth.amit-ksh.workers.dev/api/mcp/<your-link>   # Claude Code
+codex mcp add plinth --url https://plinth.amit-ksh.workers.dev/api/mcp/<your-link>                            # Codex
 ```
 
-```powershell
-# Windows PowerShell
-git clone https://github.com/amit-ksh/plinth.git $HOME\plinth; cd $HOME\plinth; npm install; npm run agent -- claude
+   In the Claude app, add the same URL under **Settings → Connectors → Add custom connector**.
+
+3. Ask: *What sells below cost, and what should I fix first?*
+
+The agent's questions go to an MCP endpoint on the Worker ([`apps/web/worker/agent.ts`](apps/web/worker/agent.ts)). A Durable Object for each link relays each tool call over a WebSocket to your open Plinth tab, which answers it from the audit in the browser ([`packages/core/src/agent-tools.ts`](packages/core/src/agent-tools.ts)). Costs stay in the browser, and nothing is stored on the server. Keep the tab open while you ask; the agent is told when it isn't. `apply_fix` runs only after you agree. For a store linked to Shopify, the fix goes on your Checklist instead, and the agent never calls Shopify. Anyone with the link can ask while the tab is open, so keep it private, or get a new one on the same screen.
+
+### Offline, or from the desktop app
+
+A local MCP server reads an audit file instead. It needs Node 22.16 or later and Git:
+
+```bash
+git clone https://github.com/amit-ksh/plinth.git ~/plinth && cd ~/plinth && npm install && npm run agent -- claude    # or codex
 ```
 
-[`scripts/agent.ts`](scripts/agent.ts) finds the newest download and registers the server: with `claude mcp add --scope user` for Claude Code, or in `~/.codex/config.toml` for Codex. Pass a path to use another audit file, such as the desktop app's agent file, and run `npm run agent -- refresh` after downloading a newer audit.
-
-3. Start `claude` or `codex` in any folder and ask: *What sells below cost, and what should I fix first?*
-
-Reading never changes anything. `apply_fix` runs only after you agree to a fix: it writes `plinth-agent-changes.json` next to the audit file and leaves the audit file itself alone. Load that file under **Connect an AI agent → Load agent changes**. For a store linked to Shopify, the fix goes on the Checklist, so Plinth makes the change in Shopify. The agent never calls Shopify.
+[`scripts/agent.ts`](scripts/agent.ts) uses the newest `plinth-audit.json` in Downloads, or a path you pass, such as the desktop app's agent file. It registers the server with Claude Code or in `~/.codex/config.toml`. Here, `apply_fix` writes `plinth-agent-changes.json` next to the audit file; load it under **Connect an AI agent → Load agent changes**.
 
 To try it without the app, point the server at the committed demo store: `claude mcp add plinth -- node --experimental-strip-types apps/mcp/server.ts demo/store`.
 

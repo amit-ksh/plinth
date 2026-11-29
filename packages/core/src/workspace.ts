@@ -19,6 +19,7 @@ import type {
   AuditResult, Discount, Driver, Outcome, PairRule, Scenario, StoreInput, UnknownReason, VariantAudit,
 } from './types.ts';
 import { InputError, validate } from './validate.ts';
+import { runAgentTool, type AgentResult } from './agent-tools.ts';
 
 export type Saved = 'device' | 'memory' | 'locked' | 'unavailable' | 'read-only';
 
@@ -592,6 +593,11 @@ export class Workspace {
     const snapshot = this.commit(store, app);
     this.previous = null;
     return { ...snapshot, canUndo: false };
+  }
+
+  /** One MCP tool call from an AI agent, answered from this audit. */
+  agentTool(name: string, args: unknown): AgentResult {
+    return runAgentTool(this, name, args);
   }
 
   backup(): string {
